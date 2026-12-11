@@ -15,6 +15,9 @@ Only what I could not do for you.
 Then check that these tables exist: `profiles`, `complaints`, `ai_analyses`, `complaint_history`,
 `notifications`, `duplicate_matches`.
 
+Status when I finished: the Supabase project answered `PGRST205` (table `public.profiles` not found),
+so the migration is not applied yet. Registration and reporting will not work until it is.
+
 ## 2. Promote your admin account
 
 Register normally, then run the SQL in `supabase/seed-admin.md` with your own email in the database.
@@ -42,6 +45,10 @@ accepts.
 
 ## 6. Vercel
 
-No Vercel configuration was changed. If `/api/health` on the production URL does not show the new
-version, check the deployment log for build errors. The health route reports only whether each
-variable is present, never its value.
+No Vercel configuration was changed. Pushing to `main` should auto-deploy.
+
+When I checked, `https://civiclens-topaz-three.vercel.app/api/health` still returned 404 and the page
+title was "Create Next App", so the new commit was not live yet. Please check the Vercel deployment
+for commit `8455c45`. If the build failed, the local `npm run build` passes, so the usual causes are
+a missing environment variable in Vercel or a build setting that points at a subfolder instead of the
+repository root. The health route reports only whether each variable is present, never its value.

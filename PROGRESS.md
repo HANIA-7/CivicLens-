@@ -41,6 +41,23 @@ Updated: 2026-12-11
 - P7 Docs: `AGENTS.md`, `docs/*`, `README.md`, `supabase/seed-admin.md`, unit tests for priority,
   validators, AI parsing, duplicate scoring, status transitions and role guards.
 
+## Checks run
+
+- `npx tsc --noEmit`: clean.
+- `npx eslint .`: clean (0 errors, 0 warnings).
+- `npx vitest run`: 43 tests in 4 files, all passing.
+- `npx next build`: success. All documented routes exist; the proxy is registered.
+- Local dev server on `http://127.0.0.1:3000`: `/api/health` returns `status: ok` with all required
+  variables present except `NEXT_PUBLIC_SITE_URL` and `DATABASE_URL` (expected). `/` and `/login`
+  return 200. `/dashboard` and `/admin` redirect to `/login?next=...` when signed out.
+  `GET /api/complaints` without a session returns 401.
+- `.next/static` scan for real-looking secret keys: the only match is the Supabase client library's
+  own check for the prefix `sb_secret_`. No key value is present.
+- Supabase REST check with the secret key: `public.profiles` does not exist (PGRST205), so the
+  migration has not been applied to the project yet. This is why no browser flow could be tested.
+- Production at the time of the last check served the old create-next-app page (`/api/health` 404,
+  title "Create Next App"). Vercel had not published this commit yet. Re-check after the deploy.
+
 ## Untested
 
 - Live database behaviour. No `DATABASE_URL`, so migrations were not applied here. Every route that
@@ -49,7 +66,9 @@ Updated: 2026-12-11
 - The AI call against Gemini (no runtime key use here). Parsing, timeouts and failure handling are
   unit tested with mocks only.
 - The full browser flow (register, report with photo, AI analysis, map, admin status change) was not
-  run, because the database was not available.
+  run, because the tables do not exist in the Supabase project yet.
+- Whether the Vercel deployment of commit `8455c45` is live. The last check still showed the old
+  template page.
 - Supabase Auth email delivery and the MapTiler allowed-origin check.
 
 ## Known risks
