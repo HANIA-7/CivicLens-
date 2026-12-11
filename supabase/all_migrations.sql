@@ -143,6 +143,7 @@ for each row execute function public.set_updated_at();
 create or replace function public.set_complaint_location()
 returns trigger
 language plpgsql
+set search_path = public, extensions, pg_temp
 as $$
 begin
   if new.latitude is not null and new.longitude is not null then
@@ -407,7 +408,7 @@ returns table (
 language sql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions, pg_temp
 as $$
   select
     c.id, c.title, c.category, c.status, c.severity,
@@ -443,7 +444,7 @@ returns table (
 language sql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions, pg_temp
 as $$
   with base as (
     select c.* from public.complaints c where c.id = p_complaint_id
@@ -501,7 +502,7 @@ returns table (
 language sql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions, pg_temp
 as $$
   with recent as (
     select c.*
