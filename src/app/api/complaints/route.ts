@@ -1,0 +1,98 @@
+import { REPORT_RATE_LIMIT_PER_HOUR } from "@/lib/constants";
+import { requireUser } from "@/server/guards";
+import { getSupabaseAdmin } from "@/server/supabase-admin";
+import { badRequest, rateLimited } from "@/server/errors";
+import { created, handleRouteError, paginated } from "@/server/responses";
+import { complaintInputSchema } from "@/validators/complaint";
+import { complaintFilterSchema, paginationSchema } from "@/validators/common";
+import { createComplaint, listComplaints } from "@/server/services/complaint";
+import { validateImageFile } from "@/server/services/image";
+import { buildImagePath, deleteComplaintImage, uploadComplaintImage } from "@/server/services/storage";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(request: Request) {
+  try {
+    const user = await requireUser();
+    const url = new URL(request.url);
+    const filters = complaintFilterSchema.parse(Object.fromEntries(url.searchParams));
+    const pagination = paginationSchema.parse(Object.fromEntries(url.searchParams));
+
+    const result = await listComplaints({ filters, pagination, userId: user.id });
+    return paginated(result.items, result.page, result.pageSize, result.total);
+  } catch (error) {
+    return handleRouteError(error, "GET /api/complaints");
+  }
+}
+
+export async function POST(request: Request) {
+  let uploadedPath: string | null = null;
+
+  try {
+    const user = await requireUser();
+    const admin = getSupabaseAdmin();
+
+    // Create rate limit, measured from the database.
+    const oneHourAgo = new Date(Date.now() - 3_600_000).toISOString();
+    const { count } = await admin
+      .from("complaints")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", user.id)
+      .gte("created_at", oneHourAgo);
+
+    if ((count ?? 0) >= REPORT_RATE_LIMIT_PER_HOUR) {
+      throw rateLimited("You reached the limit of 10 reports per hour. Please try again later.");
+    }
+
+    const formData = await request.formData().catch(() => {
+      throw badRequest("The report must be sent as a form with a photo");
+    });
+
+    const photo = formData.get("photo");
+    if (!(photo instanceof File)) throw badRequest("A photo is required");
+
+    const raw = {
+      title: String(formData.get("title") ?? ""),
+      description: String(formData.get("description") ?? ""),
+      category: (String(formData.get("category") ?? "other") || "other") as string,
+      latitude: String(formData.get("latitude") ?? ""),
+      longitude: String(formData.get("longitude") ?? ""),
+      address_text: formData.get("address_text") ? String(formData.get("address_text")) : undefined,
+    };
+
+    const parsed = complaintInputSchema.parse({
+      ...raw,
+      latitude: Number(raw.latitude),
+      longitude: Number(raw.longitude),
+    });
+
+    const bytes = new Uint8Array(await photo.arrayBuffer());
+    const detected = validateImageFile({ size: bytes.byteLength, bytes });
+
+    const complaintId = crypto.randomUUID();
+    uploadedPath = buildImagePath(user.id, complaintId, detected.extension);
+
+    await uploadComplaintImage({
+      path: uploadedPath,
+      bytes,
+      contentType: detected.mime,
+    });
+
+    const complaint = await createComplaint(user.id, {
+      id: complaintId,
+      title: parsed.title,
+      description: parsed.description,
+      category: parsed.category,
+      latitude: parsed.latitude,
+      longitude: parsed.longitude,
+      addressText: parsed.address_text,
+      imagePath: uploadedPath,
+    });
+
+    return created({ ...complaint, image_url: null });
+  } catch (error) {
+    // If the row was not created, remove the orphaned image.
+    if (uploadedPath) await deleteComplaintImage(uploadedPath);
+    return handleRouteError(error, "POST /api/complaints");
+  }
+}
