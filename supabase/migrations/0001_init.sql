@@ -6,6 +6,10 @@ create extension if not exists postgis;
 create extension if not exists pg_trgm;
 create extension if not exists pgcrypto;
 
+-- On Supabase, PostGIS and pg_trgm are installed in the `extensions` schema.
+-- Without it in the path, `geography` and `gin_trgm_ops` cannot resolve.
+set search_path = public, extensions, pg_temp;
+
 -- ---------------------------------------------------------------- profiles
 create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
@@ -159,7 +163,7 @@ create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions, pg_temp
 as $$
 begin
   insert into public.profiles (id, full_name, email, role)
@@ -184,7 +188,7 @@ create or replace function public.protect_profile_role()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions, pg_temp
 as $$
 begin
   if new.role is distinct from old.role then
@@ -211,7 +215,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions, pg_temp
 as $$
   select exists (
     select 1 from public.profiles p where p.id = auth.uid() and p.role = 'admin'
@@ -316,7 +320,7 @@ create or replace function public.create_complaint(
 returns public.complaints
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions, pg_temp
 as $$
 declare
   v_row public.complaints;
@@ -347,7 +351,7 @@ create or replace function public.change_complaint_status(
 returns public.complaints
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions, pg_temp
 as $$
 declare
   v_row public.complaints;
@@ -404,7 +408,7 @@ returns table (
 language sql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions, pg_temp
 as $$
   select
     c.id, c.title, c.category, c.status, c.severity,
@@ -440,7 +444,7 @@ returns table (
 language sql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions, pg_temp
 as $$
   with base as (
     select c.* from public.complaints c where c.id = p_complaint_id
@@ -480,6 +484,10 @@ as $$
   limit 10;
 $$;
 
+-- 0003 replaces this function with one more output column. Dropping the old
+-- signature first keeps this file safe to run on a database that already has it.
+drop function if exists public.civic_hotspots(int, double precision, int);
+
 create or replace function public.civic_hotspots(
   p_min_reports int default 3,
   p_radius_m double precision default 300,
@@ -498,7 +506,7 @@ returns table (
 language sql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions, pg_temp
 as $$
   with recent as (
     select c.*
@@ -523,7 +531,7 @@ as $$
       when 'critical' then 4 when 'high' then 3 when 'medium' then 2 when 'low' then 1 else 0 end desc))[1] as max_severity,
     avg(case p.severity
       when 'critical' then 4 when 'high' then 3 when 'medium' then 2 when 'low' then 1 else 0 end)::double precision as avg_severity_rank,
-    jsonb_object_agg(p.category, p.category_count) as category_counts
+    jsonb_object_agg(p.category, counts.category_count) as category_counts
   from projected p
   join lateral (
     select count(*) as category_count
@@ -541,7 +549,7 @@ returns bigint
 language sql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions, pg_temp
 as $$
   select count(*)
   from public.ai_analyses a
@@ -564,7 +572,10 @@ grant execute on function public.is_admin() to authenticated;
 -- ------------------------------------------------------------- storage
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('complaint-images', 'complaint-images', false, 4194304, array['image/jpeg','image/png','image/webp'])
-on conflict (id) do update set public = false, file_size_limit = 4194304;
+on conflict (id) do update set
+  public = false,
+  file_size_limit = 4194304,
+  allowed_mime_types = array['image/jpeg','image/png','image/webp'];
 
 drop policy if exists complaint_images_owner_select on storage.objects;
 create policy complaint_images_owner_select on storage.objects

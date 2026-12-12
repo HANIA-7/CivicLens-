@@ -9,6 +9,10 @@ create extension if not exists postgis;
 create extension if not exists pg_trgm;
 create extension if not exists pgcrypto;
 
+-- On Supabase, PostGIS and pg_trgm are installed in the `extensions` schema.
+-- Without it in the path, `geography` and `gin_trgm_ops` cannot resolve.
+set search_path = public, extensions, pg_temp;
+
 -- ---------------------------------------------------------------- profiles
 create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
@@ -162,7 +166,7 @@ create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions, pg_temp
 as $$
 begin
   insert into public.profiles (id, full_name, email, role)
@@ -187,7 +191,7 @@ create or replace function public.protect_profile_role()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions, pg_temp
 as $$
 begin
   if new.role is distinct from old.role then
@@ -214,7 +218,7 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions, pg_temp
 as $$
   select exists (
     select 1 from public.profiles p where p.id = auth.uid() and p.role = 'admin'
@@ -319,7 +323,7 @@ create or replace function public.create_complaint(
 returns public.complaints
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions, pg_temp
 as $$
 declare
   v_row public.complaints;
@@ -350,7 +354,7 @@ create or replace function public.change_complaint_status(
 returns public.complaints
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions, pg_temp
 as $$
 declare
   v_row public.complaints;
@@ -407,7 +411,7 @@ returns table (
 language sql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions, pg_temp
 as $$
   select
     c.id, c.title, c.category, c.status, c.severity,
@@ -443,7 +447,7 @@ returns table (
 language sql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions, pg_temp
 as $$
   with base as (
     select c.* from public.complaints c where c.id = p_complaint_id
@@ -483,6 +487,10 @@ as $$
   limit 10;
 $$;
 
+-- 0003 replaces this function with one more output column. Dropping the old
+-- signature first keeps this file safe to run on a database that already has it.
+drop function if exists public.civic_hotspots(int, double precision, int);
+
 create or replace function public.civic_hotspots(
   p_min_reports int default 3,
   p_radius_m double precision default 300,
@@ -501,7 +509,7 @@ returns table (
 language sql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions, pg_temp
 as $$
   with recent as (
     select c.*
@@ -526,7 +534,7 @@ as $$
       when 'critical' then 4 when 'high' then 3 when 'medium' then 2 when 'low' then 1 else 0 end desc))[1] as max_severity,
     avg(case p.severity
       when 'critical' then 4 when 'high' then 3 when 'medium' then 2 when 'low' then 1 else 0 end)::double precision as avg_severity_rank,
-    jsonb_object_agg(p.category, p.category_count) as category_counts
+    jsonb_object_agg(p.category, counts.category_count) as category_counts
   from projected p
   join lateral (
     select count(*) as category_count
@@ -544,7 +552,7 @@ returns bigint
 language sql
 stable
 security definer
-set search_path = public
+set search_path = public, extensions, pg_temp
 as $$
   select count(*)
   from public.ai_analyses a
@@ -567,7 +575,10 @@ grant execute on function public.is_admin() to authenticated;
 -- ------------------------------------------------------------- storage
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('complaint-images', 'complaint-images', false, 4194304, array['image/jpeg','image/png','image/webp'])
-on conflict (id) do update set public = false, file_size_limit = 4194304;
+on conflict (id) do update set
+  public = false,
+  file_size_limit = 4194304,
+  allowed_mime_types = array['image/jpeg','image/png','image/webp'];
 
 drop policy if exists complaint_images_owner_select on storage.objects;
 create policy complaint_images_owner_select on storage.objects
@@ -1020,5 +1031,169 @@ grant execute on function public.civic_hotspots(int, double precision, int) to s
 grant select, insert, update, delete on public.complaint_supports to service_role;
 grant select, insert, update, delete on public.resolution_checks to service_role;
 grant select, insert, update, delete on public.ai_requests to service_role;
+
+
+-- ===== 0004_dashboard_search.sql =====
+-- CivicLens 0004: dashboard statistics, search index and hardening.
+-- Additive only. Every statement can run twice without harm.
+
+-- ---------------------------------------------------- dashboard statistics
+-- One round trip for the four cards, their deltas and their sparklines.
+-- p_user_id = null means "every report" (admin dashboard).
+-- "Previous" means the equal period directly before the selected one.
+-- A null previous count is returned as null so the UI hides the delta.
+create or replace function public.dashboard_stats(p_user_id uuid, p_days integer default 30)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  with params as (
+    select greatest(coalesce(p_days, 30), 1)::int as days
+  ),
+  scoped as (
+    select c.*
+    from public.complaints c
+    where (p_user_id is null or c.user_id = p_user_id)
+      and c.status <> 'rejected'
+  ),
+  bounds as (
+    select
+      now() - make_interval(days => days) as current_start,
+      now() - make_interval(days => days * 2) as previous_start,
+      now() - make_interval(days => 7) as week_start,
+      now() - make_interval(days => 14) as previous_week_start
+    from params
+  ),
+  total_now as (
+    select count(*)::int as n from scoped, bounds where scoped.created_at >= bounds.current_start
+  ),
+  total_previous as (
+    select count(*)::int as n
+    from scoped, bounds
+    where scoped.created_at >= bounds.previous_start and scoped.created_at < bounds.current_start
+  ),
+  resolved_now as (
+    select count(*)::int as n
+    from scoped, bounds
+    where scoped.status = 'resolved' and scoped.updated_at >= bounds.current_start
+  ),
+  resolved_previous as (
+    select count(*)::int as n
+    from scoped, bounds
+    where scoped.status = 'resolved'
+      and scoped.updated_at >= bounds.previous_start and scoped.updated_at < bounds.current_start
+  ),
+  in_progress_now as (
+    select count(*)::int as n
+    from scoped, bounds
+    where scoped.status = 'in_progress' and scoped.updated_at >= bounds.current_start
+  ),
+  in_progress_previous as (
+    select count(*)::int as n
+    from scoped, bounds
+    where scoped.status = 'in_progress'
+      and scoped.updated_at >= bounds.previous_start and scoped.updated_at < bounds.current_start
+  ),
+  week_now as (
+    select count(*)::int as n from scoped, bounds where scoped.created_at >= bounds.week_start
+  ),
+  week_previous as (
+    select count(*)::int as n
+    from scoped, bounds
+    where scoped.created_at >= bounds.previous_week_start and scoped.created_at < bounds.week_start
+  ),
+  total_daily as (
+    select to_char(d::date, 'YYYY-MM-DD') as date, count(c.id)::int as count
+    from params
+    cross join generate_series(current_date - (params.days - 1), current_date, interval '1 day') d
+    left join scoped c on c.created_at::date = d::date
+    group by d
+    order by d
+  ),
+  resolved_daily as (
+    select to_char(d::date, 'YYYY-MM-DD') as date, count(c.id)::int as count
+    from params
+    cross join generate_series(current_date - (params.days - 1), current_date, interval '1 day') d
+    left join scoped c on c.updated_at::date = d::date and c.status = 'resolved'
+    group by d
+    order by d
+  ),
+  in_progress_daily as (
+    select to_char(d::date, 'YYYY-MM-DD') as date, count(c.id)::int as count
+    from params
+    cross join generate_series(current_date - (params.days - 1), current_date, interval '1 day') d
+    left join scoped c on c.updated_at::date = d::date and c.status = 'in_progress'
+    group by d
+    order by d
+  ),
+  week_daily as (
+    select to_char(d::date, 'YYYY-MM-DD') as date, count(c.id)::int as count
+    from generate_series(current_date - 6, current_date, interval '1 day') d
+    left join scoped c on c.created_at::date = d::date
+    group by d
+    order by d
+  ),
+  status_counts as (
+    select coalesce(jsonb_object_agg(s.status, s.n), '{}'::jsonb) as counts
+    from (select status, count(*)::int as n from scoped group by status) s
+  )
+  select jsonb_build_object(
+    'periodDays', (select days from params),
+    'total', jsonb_build_object(
+      'value', (select n from total_now),
+      'previous', (select n from total_previous),
+      'daily', (select coalesce(jsonb_agg(jsonb_build_object('date', date, 'count', count) order by date), '[]'::jsonb) from total_daily)
+    ),
+    'resolved', jsonb_build_object(
+      'value', (select n from resolved_now),
+      'previous', (select n from resolved_previous),
+      'daily', (select coalesce(jsonb_agg(jsonb_build_object('date', date, 'count', count) order by date), '[]'::jsonb) from resolved_daily)
+    ),
+    'inProgress', jsonb_build_object(
+      'value', (select n from in_progress_now),
+      'previous', (select n from in_progress_previous),
+      'daily', (select coalesce(jsonb_agg(jsonb_build_object('date', date, 'count', count) order by date), '[]'::jsonb) from in_progress_daily)
+    ),
+    'thisWeek', jsonb_build_object(
+      'value', (select n from week_now),
+      'previous', (select n from week_previous),
+      'daily', (select coalesce(jsonb_agg(jsonb_build_object('date', date, 'count', count) order by date), '[]'::jsonb) from week_daily)
+    ),
+    'trend', (select coalesce(jsonb_agg(jsonb_build_object('date', date, 'count', count) order by date), '[]'::jsonb) from total_daily),
+    'statusCounts', (select counts from status_counts)
+  );
+$$;
+
+revoke all on function public.dashboard_stats(uuid, integer) from public, anon, authenticated;
+grant execute on function public.dashboard_stats(uuid, integer) to service_role;
+
+-- --------------------------------------------------------------- indexes
+-- Header search matches title, description and address_text.
+create index if not exists complaints_address_trgm_idx
+  on public.complaints using gin (address_text gin_trgm_ops);
+
+-- Unread badge and bell list.
+create index if not exists notifications_unread_idx
+  on public.notifications (user_id, created_at desc)
+  where is_read = false;
+
+-- Community list defaults to newest first and hides rejected reports.
+create index if not exists complaints_visible_created_idx
+  on public.complaints (created_at desc)
+  where status <> 'rejected';
+
+-- ------------------------------------------------------------- hardening
+-- Trigger functions never need to be callable through the API roles.
+revoke all on function public.set_updated_at() from public, anon, authenticated;
+revoke all on function public.set_complaint_location() from public, anon, authenticated;
+revoke all on function public.complaints_set_severity_rank() from public, anon, authenticated;
+revoke all on function public.sync_supporters_count() from public, anon, authenticated;
+revoke all on function public.protect_profile_role() from public, anon, authenticated;
+
+-- The support counter trigger is server-side only.
+grant execute on function public.complaints_set_severity_rank() to service_role;
+grant execute on function public.sync_supporters_count() to service_role;
 
 

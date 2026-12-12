@@ -83,6 +83,10 @@ screenshots/
 test-results/
 playwright-report/
 
+# Browser test accounts and saved sessions
+.secrets/
+.auth/
+
 # Nuxt.js build / generate output
 .nuxt
 dist
