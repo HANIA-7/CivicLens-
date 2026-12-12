@@ -12,8 +12,8 @@ describe("map popup link rules", () => {
     expect(reportLink({ id: "x", isOwner: true })).toBe("/complaints/x");
   });
 
-  it("gives no link to another citizen", () => {
-    expect(reportLink({ id: "x", isOwner: false, isAdmin: false })).toBeNull();
+  it("gives every signed-in citizen a link, including other people's reports", () => {
+    expect(reportLink({ id: "x", isOwner: false, isAdmin: false })).toBe("/complaints/x");
   });
 
   it("prefers the admin view when a person is both", () => {

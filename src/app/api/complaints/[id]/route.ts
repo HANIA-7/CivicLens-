@@ -2,11 +2,8 @@ import { requireUser } from "@/server/guards";
 import { handleRouteError, ok } from "@/server/responses";
 import { complaintUpdateSchema } from "@/validators/complaint";
 import { uuidSchema } from "@/validators/common";
-import {
-  deleteOwnComplaint,
-  getComplaintForViewer,
-  updateOwnComplaint,
-} from "@/server/services/complaint";
+import { deleteOwnComplaint, updateOwnComplaint } from "@/server/services/complaint";
+import { getReportDetail } from "@/server/services/report-view";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +13,9 @@ export async function GET(_request: Request, context: RouteContext) {
   try {
     const user = await requireUser();
     const { id } = await context.params;
-    const complaint = await getComplaintForViewer(uuidSchema.parse(id), user);
+    // Whitelisted fields only: another citizen can read a report, never its
+    // private columns.
+    const complaint = await getReportDetail(uuidSchema.parse(id), user);
     return ok(complaint);
   } catch (error) {
     return handleRouteError(error, "GET /api/complaints/[id]");

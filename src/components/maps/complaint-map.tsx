@@ -27,7 +27,7 @@ import {
   type MapStyleId,
 } from "@/lib/constants";
 import type { Hotspot, PublicComplaint } from "@/types";
-import { REPORTER_ONLY_NOTE, reportLink } from "@/lib/map-links";
+import { reportLink } from "@/lib/map-links";
 import { formatDate, formatRelative } from "@/lib/utils";
 import { cn } from "@/lib/utils";
 
@@ -257,41 +257,30 @@ export function ComplaintMap({
       detail.textContent = `${severity} · ${formatRelative(item.created_at)}`;
       content.appendChild(detail);
 
-      const link = reportLink({
-        id: item.id,
-        isOwner: item.is_owner,
-        isAdmin: handlersRef.current.isAdmin,
-      });
-      if (link) {
-        const anchor = document.createElement("a");
-        anchor.href = link;
-        anchor.textContent = handlersRef.current.isAdmin ? "Open in admin view" : "Open details";
-        const wrap = document.createElement("p");
-        wrap.appendChild(anchor);
-        content.appendChild(wrap);
-      } else {
-        const note = document.createElement("p");
-        note.textContent = REPORTER_ONLY_NOTE;
-        note.style.color = "#55657b";
-        content.appendChild(note);
+      const link = reportLink({ id: item.id, isAdmin: handlersRef.current.isAdmin });
+      const anchor = document.createElement("a");
+      anchor.href = link;
+      anchor.textContent = handlersRef.current.isAdmin ? "Open in admin view" : "Open details";
+      const wrap = document.createElement("p");
+      wrap.appendChild(anchor);
+      content.appendChild(wrap);
 
-        if (handlersRef.current.onMeToo && openStatus(item.status)) {
-          const supporters = item.supporters_count ?? 0;
-          const count = document.createElement("p");
-          count.textContent = `${supporters} ${supporters === 1 ? "person says" : "people say"} me too`;
-          content.appendChild(count);
+      if (handlersRef.current.onMeToo && openStatus(item.status)) {
+        const supporters = item.supporters_count ?? 0;
+        const count = document.createElement("p");
+        count.textContent = `${supporters} ${supporters === 1 ? "person says" : "people say"} me too`;
+        content.appendChild(count);
 
-          const button = document.createElement("button");
-          button.type = "button";
-          button.textContent = item.supported ? "You said me too" : "Me too";
-          button.disabled = Boolean(item.supported);
-          button.addEventListener("click", () => {
-            button.disabled = true;
-            button.textContent = "Saving…";
-            handlersRef.current.onMeToo?.(item);
-          });
-          content.appendChild(button);
-        }
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = item.supported ? "You said me too" : "Me too";
+        button.disabled = Boolean(item.supported);
+        button.addEventListener("click", () => {
+          button.disabled = true;
+          button.textContent = "Saving…";
+          handlersRef.current.onMeToo?.(item);
+        });
+        content.appendChild(button);
       }
     }
 
@@ -328,35 +317,20 @@ export function ComplaintMap({
     latest.textContent = `Latest report: ${formatDate(hotspot.latest_report)}`;
     content.appendChild(latest);
 
-    const links = hotspot.complaint_ids
-      .map((id) => {
-        const item = handlersRef.current.items.find((entry) => entry.id === id);
-        return {
-          id,
-          href: handlersRef.current.isAdmin
-            ? reportLink({ id, isAdmin: true })
-            : item?.is_owner
-              ? reportLink({ id, isOwner: true })
-              : null,
-          label: item?.title ?? "Open report",
-        };
-      })
-      .filter((entry) => entry.href)
-      .slice(0, 5);
+    const links = hotspot.complaint_ids.slice(0, 5).map((id) => {
+      const item = handlersRef.current.items.find((entry) => entry.id === id);
+      return {
+        href: reportLink({ id, isAdmin: handlersRef.current.isAdmin }),
+        label: item?.title ?? "Open report",
+      };
+    });
 
-    if (links.length === 0) {
-      const note = document.createElement("p");
-      note.textContent = REPORTER_ONLY_NOTE;
-      note.style.color = "#55657b";
-      content.appendChild(note);
-    } else {
-      for (const entry of links) {
-        const anchor = document.createElement("a");
-        anchor.href = entry.href as string;
-        anchor.textContent = entry.label;
-        anchor.style.display = "block";
-        content.appendChild(anchor);
-      }
+    for (const entry of links) {
+      const anchor = document.createElement("a");
+      anchor.href = entry.href;
+      anchor.textContent = entry.label;
+      anchor.style.display = "block";
+      content.appendChild(anchor);
     }
 
     popupRef.current = new Popup({ closeButton: true, maxWidth: "300px", offset: 10 })

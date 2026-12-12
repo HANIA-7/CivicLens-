@@ -20,3 +20,9 @@ export const TrendChart = dynamic(
   () => import("./admin-charts").then((mod) => mod.TrendChart),
   { ssr: false, loading },
 );
+
+/** The dashboard bar chart is split from the first load too. */
+export const DashboardTrendChart = dynamic(
+  () => import("./dashboard-trend").then((mod) => mod.DashboardTrendChart),
+  { ssr: false, loading },
+);

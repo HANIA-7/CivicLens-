@@ -8,21 +8,23 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-[var(--slate)] text-white hover:bg-[var(--button-hover)] shadow-sm",
-        /** The single main action on a page: orange with white text. */
-        action: "bg-[var(--orange)] text-white hover:bg-[var(--orange-hover)] shadow-sm",
-        secondary: "bg-[var(--soft-fill)] text-[var(--navy)] hover:bg-[var(--border-strong)]",
+        default: "bg-[var(--sidebar)] text-white hover:bg-[var(--sidebar-hover)] shadow-sm",
+        /** The one main action on a page: deep navy pill with white text. */
+        action:
+          "bg-[var(--sidebar)] text-white shadow-[0_10px_20px_rgba(23,43,85,0.22)] hover:bg-[var(--sidebar-hover)]",
+        secondary:
+          "border border-[var(--primary)] bg-white text-[var(--primary)] hover:bg-[var(--soft-fill)]",
         outline:
-          "border-2 border-[var(--border-strong)] bg-white text-[var(--navy)] hover:border-[var(--slate)] hover:bg-[var(--page)]",
-        ghost: "text-[var(--navy)] hover:bg-[var(--soft-fill)]",
-        destructive: "bg-[var(--status-urgent)] text-white hover:bg-[#8a241a]",
-        link: "text-[var(--navy)] underline underline-offset-4 hover:text-[var(--orange)]",
+          "border border-[var(--primary)] bg-white text-[var(--primary)] hover:bg-[var(--soft-fill)]",
+        ghost: "text-[var(--sidebar)] hover:bg-[var(--soft-fill)]",
+        destructive: "bg-[var(--error)] text-white hover:bg-[var(--error-text)]",
+        link: "text-[var(--primary)] underline underline-offset-4 hover:text-[var(--sidebar)]",
         onDark: "bg-white text-[var(--navy)] hover:bg-[var(--soft-fill)]",
         onNavy: "bg-white/12 text-white border border-white/35 hover:bg-white/20",
       },
       size: {
         default: "h-12 px-6",
-        sm: "h-11 px-4 text-[13px]",
+        sm: "h-12 px-4 text-[14px]",
         lg: "h-14 px-8 text-base",
         icon: "h-12 w-12",
       },

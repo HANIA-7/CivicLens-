@@ -1,16 +1,13 @@
 /**
- * Who may open which report. The server still enforces this; the helper keeps
- * every map popup, list and card consistent.
+ * Who opens which report. Every signed-in person can read a non-rejected
+ * report, so every popup gets a link. Admins keep the admin view. The public
+ * home map sets its own `anonymous` option and shows no links at all.
  */
 export function reportLink(params: {
   id: string;
   isOwner?: boolean | null;
   isAdmin?: boolean | null;
-}): string | null {
+}): string {
   if (params.isAdmin) return `/admin/complaints/${params.id}`;
-  if (params.isOwner) return `/complaints/${params.id}`;
-  return null;
+  return `/complaints/${params.id}`;
 }
-
-/** Popup copy when a citizen may not open the report. */
-export const REPORTER_ONLY_NOTE = "Only the reporter can open details";

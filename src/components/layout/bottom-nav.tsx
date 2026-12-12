@@ -2,37 +2,53 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  BarChart3,
-  Camera,
-  Eye,
-  ListFilter,
-  LayoutDashboard,
-  Map,
-  ShieldCheck,
-  UserRound,
-} from "lucide-react";
+import { Camera, MoreHorizontal } from "lucide-react";
+import type { NavRole } from "@/lib/navigation";
+import { bottomPrimaryFor, isNavActive } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 
-const CITIZEN_LEFT = [
-  { href: "/dashboard", label: "Home", icon: LayoutDashboard },
-  { href: "/map", label: "Map", icon: Map },
-];
-const CITIZEN_RIGHT = [
-  { href: "/complaints", label: "Reports", icon: Eye },
-  { href: "/profile", label: "Profile", icon: UserRound },
-];
+/** Phone navigation. Every item comes from the shared navigation config. */
+export function BottomNav({ role, onMore }: { role: NavRole; onMore: () => void }) {
+  const pathname = usePathname();
+  const items = bottomPrimaryFor(role);
+  const left = items.slice(0, Math.ceil(items.length / 2));
+  const right = items.slice(Math.ceil(items.length / 2));
 
-const ADMIN_ITEMS = [
-  { href: "/admin", label: "Overview", icon: ShieldCheck },
-  { href: "/admin/complaints", label: "Queue", icon: ListFilter },
-  { href: "/admin/map", label: "Map", icon: Map },
-  { href: "/admin/analytics", label: "Stats", icon: BarChart3 },
-];
+  return (
+    <nav
+      aria-label="Bottom navigation"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border-strong)] bg-white pb-[env(safe-area-inset-bottom)] lg:hidden"
+    >
+      <div className="mx-auto flex max-w-md items-stretch px-2 py-1">
+        {left.map((item) => (
+          <NavItem key={item.href} {...item} active={isNavActive(pathname, item)} />
+        ))}
 
-function isActive(pathname: string, href: string) {
-  if (href === "/dashboard" || href === "/admin") return pathname === href;
-  return pathname === href || pathname.startsWith(`${href}/`);
+        <Link
+          href="/report"
+          className="mx-1 flex min-h-14 min-w-14 -translate-y-4 flex-col items-center justify-center rounded-full bg-[var(--sidebar)] px-3 text-white shadow-lg hover:bg-[var(--sidebar-hover)]"
+          aria-label="Report a problem"
+        >
+          <Camera className="h-6 w-6" aria-hidden />
+          <span className="text-[11px] font-bold">Report</span>
+        </Link>
+
+        {right.map((item) => (
+          <NavItem key={item.href} {...item} active={isNavActive(pathname, item)} />
+        ))}
+
+        <button
+          type="button"
+          onClick={onMore}
+          className="flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl px-1 text-[11px] font-semibold text-[var(--muted-on-white)]"
+          aria-label="More pages"
+        >
+          <MoreHorizontal className="h-5 w-5" aria-hidden />
+          More
+        </button>
+      </div>
+    </nav>
+  );
 }
 
 function NavItem({
@@ -43,7 +59,7 @@ function NavItem({
 }: {
   href: string;
   label: string;
-  icon: typeof Map;
+  icon: typeof Camera;
   active: boolean;
 }) {
   return (
@@ -52,48 +68,11 @@ function NavItem({
       aria-current={active ? "page" : undefined}
       className={cn(
         "flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl px-1 text-[11px] font-semibold",
-        active ? "text-[var(--navy)]" : "text-[var(--muted-text)]",
+        active ? "text-[var(--primary)]" : "text-[var(--muted-on-white)]",
       )}
     >
-      <Icon className={cn("h-5 w-5", active && "text-[var(--orange)]")} aria-hidden />
-      {label}
+      <Icon className={cn("h-5 w-5", active && "text-[var(--primary)]")} aria-hidden />
+      <span className="truncate">{label.split(" ")[0]}</span>
     </Link>
-  );
-}
-
-/** Phone navigation: labelled icons and one large orange Report button. */
-export function BottomNav({ isAdmin }: { isAdmin: boolean }) {
-  const pathname = usePathname();
-
-  return (
-    <nav
-      aria-label="Bottom navigation"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border-strong)] bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
-    >
-      {isAdmin ? (
-        <div className="mx-auto flex max-w-md items-stretch px-2 py-1">
-          {ADMIN_ITEMS.map((item) => (
-            <NavItem key={item.href} {...item} active={isActive(pathname, item.href)} />
-          ))}
-        </div>
-      ) : (
-        <div className="mx-auto flex max-w-md items-stretch px-2 py-1">
-          {CITIZEN_LEFT.map((item) => (
-            <NavItem key={item.href} {...item} active={isActive(pathname, item.href)} />
-          ))}
-          <Link
-            href="/report"
-            className="mx-1 flex min-h-14 min-w-14 -translate-y-4 flex-col items-center justify-center rounded-full bg-[var(--orange)] px-4 text-white shadow-lg"
-            aria-label="Report a problem"
-          >
-            <Camera className="h-6 w-6" aria-hidden />
-            <span className="text-[10px] font-bold">Report</span>
-          </Link>
-          {CITIZEN_RIGHT.map((item) => (
-            <NavItem key={item.href} {...item} active={isActive(pathname, item.href)} />
-          ))}
-        </div>
-      )}
-    </nav>
   );
 }

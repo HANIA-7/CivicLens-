@@ -64,54 +64,59 @@ export const SEVERITY_LABELS: Record<Severity, string> = {
 };
 
 export const STATUS_BADGE_CLASS: Record<Status, string> = {
-  submitted: "bg-[var(--soft-fill)] text-[var(--slate)] border-[var(--border-strong)]",
-  under_review: "bg-[var(--soft-fill)] text-[var(--slate)] border-[var(--border-strong)]",
-  in_progress: "bg-[#FDF0D5] text-[var(--status-fixing)] border-[#E9C98B]",
-  resolved: "bg-[#E3F4E9] text-[var(--status-fixed)] border-[#A9D8BB]",
-  rejected: "bg-white text-[var(--muted-text)] border-[var(--border-soft)]",
+  submitted: "bg-[#e7eefe] text-[#2448b8] border-[#d3e0fd]",
+  under_review: "bg-[#e7eefe] text-[#2448b8] border-[#d3e0fd]",
+  in_progress: "bg-[var(--warning-tint)] text-[var(--warning-text)] border-[#f3d9ae]",
+  resolved: "bg-[var(--success-tint)] text-[var(--success-text)] border-[#b7e7d5]",
+  rejected: "bg-[#edf1fa] text-[var(--muted-on-tint)] border-[#dfe6f4]",
 };
 
 export const SEVERITY_BADGE_CLASS: Record<Severity, string> = {
-  low: "bg-[var(--soft-fill)] text-[var(--body-text)] border-[var(--border-strong)]",
-  medium: "bg-[#FDF0D5] text-[var(--status-fixing)] border-[#E9C98B]",
-  high: "bg-[#FBE3DF] text-[var(--status-urgent)] border-[#E7B3AA]",
-  critical: "bg-[var(--status-urgent)] text-white border-[var(--status-urgent)]",
+  low: "bg-[#edf1fa] text-[var(--muted-on-tint)] border-[#dfe6f4]",
+  medium: "bg-[var(--warning-tint)] text-[var(--warning-text)] border-[#f3d9ae]",
+  high: "bg-[var(--error-tint)] text-[var(--error-text)] border-[#f6c6cd]",
+  critical: "bg-[var(--error-tint)] text-[var(--error-text)] border-[#f0a9b3]",
 };
 
 /** Category tags. Text is always navy. */
 export const CATEGORY_TAG_CLASS: Record<Category, string> = {
-  roads_potholes: "bg-[var(--tag-potholes)] text-[var(--navy)]",
-  garbage_sanitation: "bg-[var(--tag-garbage)] text-[var(--navy)]",
-  streetlights: "bg-[var(--tag-streetlights)] text-[var(--navy)]",
-  waterlogging_drainage: "bg-[var(--tag-water)] text-[var(--navy)]",
-  water_supply: "bg-[var(--tag-water)] text-[var(--navy)]",
-  public_infrastructure: "bg-[var(--soft-fill)] text-[var(--navy)]",
-  other: "bg-[var(--soft-fill)] text-[var(--navy)]",
+  roads_potholes: "bg-[var(--tag-potholes)] text-[var(--sidebar)]",
+  garbage_sanitation: "bg-[var(--tag-garbage)] text-[var(--sidebar)]",
+  streetlights: "bg-[var(--tag-streetlights)] text-[var(--sidebar)]",
+  waterlogging_drainage: "bg-[var(--tag-water)] text-[var(--sidebar)]",
+  water_supply: "bg-[var(--tag-water)] text-[var(--sidebar)]",
+  public_infrastructure: "bg-[var(--tag-neutral)] text-[var(--sidebar)]",
+  other: "bg-[var(--tag-neutral)] text-[var(--sidebar)]",
 };
 
 /** Chart colours, from the same tokens. */
 export const CATEGORY_COLOR: Record<Category, string> = {
-  roads_potholes: "#C2410C",
-  garbage_sanitation: "#3D6B55",
-  streetlights: "#6B4FA8",
-  waterlogging_drainage: "#2E6F9E",
-  public_infrastructure: "#55657B",
-  water_supply: "#1F7A8C",
-  other: "#8496AB",
+  roads_potholes: "#F2AA45",
+  garbage_sanitation: "#27AE83",
+  streetlights: "#7789F5",
+  waterlogging_drainage: "#315FEA",
+  public_infrastructure: "#667494",
+  water_supply: "#1B7A5C",
+  other: "#A3C0FB",
 };
 
 export const STATUS_COLOR: Record<Status, string> = {
-  submitted: "#3F5169",
-  under_review: "#55657B",
-  in_progress: "#8A5A00",
-  resolved: "#166534",
-  rejected: "#8496AB",
+  submitted: "#315FEA",
+  under_review: "#5B6A8A",
+  in_progress: "#F2AA45",
+  resolved: "#27AE83",
+  rejected: "#8A97AF",
 };
 
-/** Map pins on the navy map. */
+/** Map pins on the navy home map. */
 export const PIN_URGENT = "#FF6B5E";
 export const PIN_OPEN = "#FFC247";
 export const PIN_FIXED = "#4FD99A";
+
+/** Map pins on the light map. */
+export const PIN_URGENT_LIGHT = "#E65365";
+export const PIN_OPEN_LIGHT = "#F2AA45";
+export const PIN_FIXED_LIGHT = "#27AE83";
 
 /** Allowed status transitions. Enforced on the server. */
 export const STATUS_TRANSITIONS: Record<Status, Status[]> = {

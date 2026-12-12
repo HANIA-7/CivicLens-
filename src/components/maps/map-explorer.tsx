@@ -12,7 +12,7 @@ import {
 } from "@/lib/constants";
 import { api, ApiClientError } from "@/services/api-client";
 import { formatRelative } from "@/lib/utils";
-import { reportLink, REPORTER_ONLY_NOTE } from "@/lib/map-links";
+import { reportLink } from "@/lib/map-links";
 import { StatusBadge, SeverityBadge, CategoryTag } from "@/components/common/status-badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/badge";
@@ -301,7 +301,12 @@ export function MapExplorer({
               }
               return (
                 <div className="flex flex-col gap-2 rounded-2xl bg-[var(--page)] px-3 py-2">
-                  <p className="text-sm text-[var(--muted-text)]">{REPORTER_ONLY_NOTE}</p>
+                  <Link
+                    href={reportLink({ id: selected.id })}
+                    className="text-sm font-semibold text-[var(--primary)] underline underline-offset-4"
+                  >
+                    Open the full report
+                  </Link>
                   {selected.status !== "resolved" && selected.status !== "rejected" ? (
                     <MeTooButton
                       complaintId={selected.id}

@@ -1,64 +1,93 @@
 @import "tailwindcss";
 
 :root {
-  /* Hania's palette. Every colour in the app comes from here. */
-  --navy: #1f3450;
-  --slate: #3f5169;
-  --orange: #c2410c;
-  --orange-hover: #9a340a;
-  --page: #eef1f5;
+  /* One palette for the whole app. Change a value here, not in a component. */
+  --page: #f4f7ff;
+  --page-2: #eaf1ff;
+  --sidebar: #172b55;
+  --sidebar-hover: #223d7a;
+  --primary: #315fea;
+  --indigo: #7789f5;
   --card: #ffffff;
-  --border-strong: #cbd6e2;
-  --border-soft: #dfe6ee;
-  --soft-fill: #dfe6ee;
-  --body-text: #33445b;
-  --muted-text: #55657b;
-  --status-urgent: #a32c1d;
-  --status-fixing: #8a5a00;
-  --status-fixed: #166534;
+  --ink: #17264b;
+  --muted-on-white: #667494;
+  --muted-on-tint: #5b6a8a;
 
-  --pin-urgent: #ff6b5e;
-  --pin-open: #ffc247;
-  --pin-fixed: #4fd99a;
+  --success: #27ae83;
+  --success-text: #1b7a5c;
+  --success-tint: #e4f6ef;
+  --warning: #f2aa45;
+  --warning-text: #8a5a00;
+  --warning-tint: #fdf3e1;
+  --error: #e65365;
+  --error-text: #b42336;
+  --error-tint: #fde7ea;
+
+  --border-strong: #dfe7f8;
+  --border-soft: #ebf0fc;
+  --soft-fill: #eaf1ff;
+
+  --pin-urgent: #e65365;
+  --pin-open: #f2aa45;
+  --pin-fixed: #27ae83;
+  --pin-urgent-night: #ff6b5e;
+  --pin-open-night: #ffc247;
+  --pin-fixed-night: #4fd99a;
 
   --tag-potholes: #ffe8a3;
   --tag-garbage: #c9f2d8;
   --tag-streetlights: #dcd5ff;
   --tag-water: #cdeafd;
+  --tag-neutral: #eaf1ff;
 
-  /* Legacy names kept so older markup follows the same palette. */
-  --slate-ink: var(--slate);
-  --button-hover: #324258;
-  --slate-blue: var(--slate);
+  /* Cityscape illustration shades. */
+  --ill-1: #dce8ff;
+  --ill-2: #c3d7ff;
+  --ill-3: #a3c0fb;
+  --ill-4: #6e93e8;
+  --ill-5: #315fea;
+
+  /* Older token names still used by markup. They point at the palette above. */
+  --navy: var(--sidebar);
+  --slate: var(--primary);
+  --orange: var(--sidebar);
+  --orange-hover: var(--sidebar-hover);
+  --body-text: var(--ink);
+  --muted-text: var(--muted-on-white);
+  --status-urgent: var(--error-text);
+  --status-fixing: var(--warning-text);
+  --status-fixed: var(--success-text);
+  --slate-ink: var(--sidebar);
+  --button-hover: var(--sidebar-hover);
+  --slate-blue: var(--primary);
   --mist-blue: var(--soft-fill);
   --pale-mist: var(--border-strong);
   --off-white: var(--page);
   --cloud: var(--card);
-  --success: var(--status-fixed);
-  --severity-low: #55657b;
-  --severity-medium: var(--status-fixing);
-  --severity-high: var(--status-urgent);
-  --critical: var(--status-urgent);
+  --success-ink: var(--success-text);
+  --severity-low: var(--muted-on-tint);
+  --severity-medium: var(--warning-text);
+  --severity-high: var(--error-text);
+  --critical: var(--error-text);
 
   /* shadcn theme tokens */
   --background: var(--page);
-  --foreground: var(--body-text);
-  --card-foreground: var(--body-text);
+  --foreground: var(--ink);
+  --card-foreground: var(--ink);
   --popover: #ffffff;
-  --popover-foreground: var(--body-text);
-  --primary: var(--slate);
+  --popover-foreground: var(--ink);
   --primary-foreground: #ffffff;
   --secondary: var(--soft-fill);
-  --secondary-foreground: var(--navy);
+  --secondary-foreground: var(--sidebar);
   --muted: var(--soft-fill);
-  --muted-foreground: var(--muted-text);
+  --muted-foreground: var(--muted-on-white);
   --accent: var(--soft-fill);
-  --accent-foreground: var(--navy);
-  --destructive: var(--status-urgent);
+  --accent-foreground: var(--sidebar);
+  --destructive: var(--error);
   --destructive-foreground: #ffffff;
   --border: var(--border-strong);
   --input: var(--border-strong);
-  --ring: var(--navy);
+  --ring: var(--primary);
   --radius: 1.25rem;
 }
 
@@ -82,20 +111,23 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  --color-navy: var(--navy);
-  --color-slate-ink: var(--slate);
-  --color-slate-blue: var(--slate);
+  --color-navy: var(--sidebar);
+  --color-royal: var(--primary);
+  --color-indigo: var(--indigo);
+  --color-slate-ink: var(--sidebar);
+  --color-slate-blue: var(--primary);
   --color-mist-blue: var(--soft-fill);
   --color-pale-mist: var(--border-strong);
   --color-off-white: var(--page);
   --color-cloud: var(--card);
-  --color-body: var(--body-text);
-  --color-muted-text: var(--muted-text);
-  --color-success: var(--status-fixed);
-  --color-critical: var(--status-urgent);
-  --color-orange: var(--orange);
+  --color-body: var(--ink);
+  --color-muted-text: var(--muted-on-white);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-critical: var(--error);
+  --color-orange: var(--sidebar);
 
-  /* Body text is at least 16 px everywhere; 14 px is only for small chips. */
+  /* Body text is at least 16 px everywhere. */
   --text-xs: 0.875rem;
   --text-sm: 1rem;
   --text-base: 1.0625rem;
@@ -122,7 +154,7 @@
 
   body {
     background-color: var(--page);
-    color: var(--body-text);
+    color: var(--ink);
     font-family: var(--font-body);
     font-size: 1rem;
     line-height: 1.55;
@@ -134,20 +166,20 @@
   h3,
   h4 {
     font-family: var(--font-heading);
-    color: var(--navy);
+    color: var(--sidebar);
     font-weight: 700;
     letter-spacing: -0.01em;
     line-height: 1.2;
   }
 
   :focus-visible {
-    outline: 3px solid var(--navy);
+    outline: 3px solid var(--primary);
     outline-offset: 2px;
   }
 
   ::selection {
     background: var(--tag-potholes);
-    color: var(--navy);
+    color: var(--sidebar);
   }
 }
 
@@ -156,13 +188,24 @@
     background: var(--card);
     border: 1px solid var(--border-strong);
     border-radius: 1.25rem;
-    box-shadow: 0 18px 40px -34px rgba(31, 52, 80, 0.5);
+    box-shadow: 0 8px 24px rgba(23, 38, 75, 0.06);
+  }
+
+  .card-lift {
+    transition:
+      transform 180ms ease,
+      box-shadow 180ms ease;
+  }
+
+  .card-lift:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 14px 30px rgba(23, 38, 75, 0.1);
   }
 
   .hero-gradient {
     background:
-      radial-gradient(circle at 12% 8%, rgba(223, 230, 238, 0.9), transparent 55%),
-      linear-gradient(180deg, var(--page) 0%, #f5f7fa 60%, var(--page) 100%);
+      radial-gradient(circle at 12% 8%, rgba(195, 215, 255, 0.55), transparent 55%),
+      linear-gradient(180deg, var(--page-2) 0%, var(--page) 70%);
   }
 
   .soft-fill {
@@ -170,12 +213,7 @@
   }
 
   .skeleton-shimmer {
-    background: linear-gradient(
-      90deg,
-      var(--soft-fill) 25%,
-      #eef2f7 37%,
-      var(--soft-fill) 63%
-    );
+    background: linear-gradient(90deg, var(--soft-fill) 25%, #f5f8ff 37%, var(--soft-fill) 63%);
     background-size: 400% 100%;
     animation: shimmer 1.4s ease-in-out infinite;
   }
@@ -186,6 +224,10 @@
 
   .slide-up {
     animation: slide-up 220ms ease-out both;
+  }
+
+  .page-enter {
+    animation: page-enter 220ms ease-out both;
   }
 
   .pin-glow {
@@ -230,21 +272,32 @@
   }
 }
 
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 /* MapLibre surfaces use the same tokens. */
 .maplibregl-popup-content {
   border-radius: 16px !important;
   font-family: var(--font-body);
-  color: var(--body-text);
+  color: var(--ink);
   padding: 14px 16px !important;
   border: 1px solid var(--border-strong);
-  box-shadow: 0 18px 40px -28px rgba(31, 52, 80, 0.7);
+  box-shadow: 0 18px 40px -28px rgba(23, 38, 75, 0.7);
   max-width: 280px;
 }
 
 .maplibregl-popup-content h3 {
   font-family: var(--font-heading);
   font-size: 1rem;
-  color: var(--navy);
+  color: var(--sidebar);
   margin: 0 0 4px;
 }
 
@@ -254,7 +307,7 @@
 }
 
 .maplibregl-popup-content a {
-  color: var(--navy);
+  color: var(--primary);
   font-weight: 600;
   text-decoration: underline;
 }
@@ -262,7 +315,7 @@
 .maplibregl-popup-content button {
   margin-top: 8px;
   border-radius: 999px;
-  background: var(--navy);
+  background: var(--sidebar);
   color: #fff;
   font-weight: 600;
   padding: 6px 14px;
@@ -281,7 +334,7 @@
 }
 
 .map-legend {
-  background: color-mix(in srgb, var(--navy) 88%, transparent);
+  background: color-mix(in srgb, var(--sidebar) 88%, transparent);
   color: #fff;
   border-radius: 14px;
   padding: 8px 12px;

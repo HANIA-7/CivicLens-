@@ -57,7 +57,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     if (response.status === 401 && typeof window !== "undefined") {
       const here = `${window.location.pathname}${window.location.search}`;
       if (!window.location.pathname.startsWith("/login")) {
-        window.location.assign(`/login?next=${encodeURIComponent(here)}`);
+        window.location.replace(`/login?next=${encodeURIComponent(here)}`);
       }
     }
 
