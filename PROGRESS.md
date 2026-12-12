@@ -89,6 +89,16 @@ Updated: 2026-12-12
 - Local dev server on `127.0.0.1:3000`: `/` 200, `/login` 200, `/report` 307 to login, `/api/health`
   `status: ok` with all required variables present, `/api/home` 200 with 2 real pins and real
   counters (fallback count queries, because 0003 is missing).
+- Playwright Chromium at 390 × 844 and 1366 × 768 for `/`, `/login`, `/register`, locally and on
+  the live site: no sideways scroll at either width, correct headline on each page, no console
+  errors on the live run. Screenshots are in the git-ignored `screenshots/` folder and were reviewed.
+  The live home page shows the navy map, the Streets/Satellite/Terrain switcher, the MapTiler credit
+  and the labelled legend. Headless Chromium did not paint the tiles or canvas pins, so pin drawing,
+  popups and the style switch were not judged visually.
+- Live site after the deploy of `3022447`: home headline "See it. Snap it. Get it fixed.",
+  `/api/health` `status: ok`, `/api/home` 200 with 2 real pins and a real highest-priority open
+  report, `/login` 200, `/dashboard` and `/admin` 307 to `/login?next=...` while signed out.
+- An expired session in the browser now redirects to `/login?next=<current page>` on a 401.
 
 ## Untested
 
@@ -96,8 +106,12 @@ Updated: 2026-12-12
   v2, the SQL count functions. The SQL is written and reviewed but never executed.
 - Registration, report submission, AI prefill, analysis, admin decisions and the before/after slider
   in a browser. No temporary accounts were created because the new tables do not exist.
-- Map tiles: MapTiler styles were not rendered in a browser here (no headless browser was available
-  in the time left). The 403 fallback and the style switcher are unit-reviewed only.
+- Map canvas contents: tiles and pins did not paint in headless Chromium. The map shell, credit,
+  switcher and legend were seen; pin positions, popup contents, hotspot clicks and the 403 fallback
+  were not seen in a browser.
+- Everything behind the login: no temporary accounts were created, so the dashboards, report
+  wizard, photo assist, Me too, priority queue, after-photo check and slider were not clicked
+  through. Their logic is covered by unit tests and the pages compile and build.
 - The live site after this deploy.
 
 ## Known risks

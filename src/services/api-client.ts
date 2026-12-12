@@ -52,6 +52,15 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       | { data?: T; meta?: Record<string, unknown>; error?: { code: string; message: string; details?: unknown } }
       | null;
 
+    // An expired session sends the person back to sign in, then returns them
+    // to the page they were on.
+    if (response.status === 401 && typeof window !== "undefined") {
+      const here = `${window.location.pathname}${window.location.search}`;
+      if (!window.location.pathname.startsWith("/login")) {
+        window.location.assign(`/login?next=${encodeURIComponent(here)}`);
+      }
+    }
+
     if (!response.ok || !payload || payload.error) {
       const error = payload?.error;
       throw new ApiClientError(
