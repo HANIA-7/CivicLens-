@@ -7,7 +7,16 @@ import { isRetryableAiError } from "./ai-parse";
 
 const TOTAL_BUDGET_MS = 25_000;
 const ATTEMPT_TIMEOUT_MS = 20_000;
-export const AI_MODEL_FALLBACK = "gemini-flash-latest";
+/**
+ * Tried in order after the configured model. `gemini-2.5-flash` is a stable
+ * model on this project's key; the older alias returns 404 on the v1 API.
+ */
+export const AI_MODEL_FALLBACKS = [
+  "gemini-3.5-flash-lite",
+  "gemini-3-flash-preview",
+  "gemini-2.5-flash",
+] as const;
+export const AI_MODEL_FALLBACK = AI_MODEL_FALLBACKS[0];
 
 export interface GeminiImage {
   bytes: Uint8Array;
@@ -86,8 +95,8 @@ export async function generateJson(params: {
   responseSchema: Record<string, unknown>;
 }): Promise<GeminiJsonResult> {
   const apiKey = requireEnv("geminiApiKey");
-  const models = [env.geminiModel ?? AI_MODEL_FALLBACK, AI_MODEL_FALLBACK].filter(
-    (model, index, list) => model && list.indexOf(model) === index,
+  const models = [env.geminiModel, ...AI_MODEL_FALLBACKS].filter(
+    (model, index, list): model is string => Boolean(model) && list.indexOf(model) === index,
   );
 
   const deadline = Date.now() + TOTAL_BUDGET_MS;
@@ -120,6 +129,8 @@ export async function generateJson(params: {
         const modelMissing = /not found|not supported|404|invalid model/i.test(
           sanitiseErrorMessage(error),
         );
+        // A missing model name is not retryable; leave this model and try the
+        // next fallback name.
         if (modelMissing) break;
         if (!isRetryableAiError(error)) break;
         if (Date.now() + 2_000 >= deadline) break;

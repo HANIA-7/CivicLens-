@@ -159,8 +159,8 @@ export function MapExplorer({
   }, []);
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[1.7fr_1fr]">
-      <div className="flex flex-col gap-3">
+    <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[1.7fr_1fr]">
+      <div className="flex min-w-0 flex-col gap-3 overflow-hidden">
         <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filters">
           <button
             type="button"
@@ -191,7 +191,7 @@ export function MapExplorer({
           ))}
         </div>
 
-        <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+        <div className="flex min-w-0 max-w-full gap-2 overflow-x-auto pb-1 no-scrollbar">
           <button
             type="button"
             onClick={() => setCategory("")}

@@ -99,8 +99,8 @@ export function SidebarContent({
       </nav>
 
       <div className="mt-auto">
-        <SkylineNight className="h-24 w-full" />
-        <p className="px-5 pb-5 pt-1 text-center text-xs italic text-white/60">
+        <SkylineNight className="h-16 w-full" />
+        <p className="px-5 pb-4 pt-1 text-center text-xs italic text-white/60">
           A cleaner, safer and smarter city
         </p>
       </div>

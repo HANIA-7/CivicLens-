@@ -41,8 +41,14 @@ working agreement for any agent or developer who changes the code.
   `"server-only"`.
 - Never open, print, log or commit any `.env*` file except `.env.example`. Never write a secret into
   code, docs, logs or commits. Run `git status` before each commit.
-- Public map data exposes only id, title, category, status, severity, lat, lng and created_at.
-- Signed image URLs last about one hour and go only to the owner or an admin.
+- Every signed-in person can read any report whose status is not `rejected`. The server returns a
+  whitelist DTO (`src/server/services/report-view.ts`): never `user_id`, name, email, admin remarks,
+  verify notes or the priority breakdown. Only the owner and admins get those extras.
+- A rejected report returns 404 to everybody except its owner and admins.
+- Public map data exposes only id, title, category, status, severity, lat, lng and created_at. The
+  public home feed exposes no id, title, photo, name or address.
+- Signed image URLs last about one hour and are created on the server for signed-in viewers.
+- Navigation lives in `src/lib/navigation.ts` only. Never add a second list to a layout.
 - No `dangerouslySetInnerHTML`.
 
 ## Reliability
@@ -55,8 +61,10 @@ working agreement for any agent or developer who changes the code.
 
 ## Style
 
-- Palette only from `src/app/globals.css` tokens: deep navy, slate ink, button hover, slate blue,
-  mist blue, pale mist, off-white, cloud, body text, muted text, plus the muted status colours.
+- Palette only from `src/app/globals.css` tokens: page `#F4F7FF`, secondary `#EAF1FF`, sidebar/navy
+  `#172B55`, primary blue `#315FEA`, indigo `#7789F5`, ink `#17264B`, success `#27AE83`, warning
+  `#F2AA45`, error `#E65365`. Main actions are navy pills; secondary buttons are white with a blue
+  outline. Badge text on tints uses the darker word colours.
 - Fonts: Urbanist for headings, Montserrat for body.
 - Mobile first. Every page needs loading, empty and error states. No dead links or buttons.
 - Glass effect only on the landing and auth pages.

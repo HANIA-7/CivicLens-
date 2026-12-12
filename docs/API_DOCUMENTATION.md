@@ -161,5 +161,31 @@ open reports with priority 60 or more, or severity high/critical.
 
 ## Map popup link rules
 
-Owner: `/complaints/{id}`. Admin: `/admin/complaints/{id}`. Other signed-in citizens: no link, the
-note "Only the reporter can open details" and a Me too button while the report is open.
+Admin: `/admin/complaints/{id}`. Every signed-in person: `/complaints/{id}`. The anonymous home map
+sets `anonymous` and shows no links at all.
+
+## Community reports and report detail
+
+### GET /api/complaints/{id}
+Signed in only. Returns the whitelist DTO from `report-view`: title, description, category, status,
+severity, priority score, address, coordinates, dates, supporters, signed photo URL, tracker history,
+the AI summary and a confirmed after photo. It never returns `user_id`, name, email, remarks, verify
+notes or the priority breakdown; those extras exist only for the owner and admins in the page data.
+A rejected report answers 404 unless the caller is its owner or an admin.
+
+### GET /api/notifications
+Signed in only. Own rows only: the latest 20 with `unreadCount`.
+
+### PATCH /api/notifications
+Body `{ ids?: uuid[], all?: boolean }` (Zod). Marks own rows read; a foreign id cannot match because the
+`user_id` filter is always applied.
+
+### Dashboard
+`dashboard_stats(p_user_id, p_days)` is called on the server; there is no public API for it. The
+citizen dashboard uses the caller's id, the admin dashboard uses `null` for the whole city. A card
+hides its delta when the previous equal period has no rows.
+
+## Shared visibility rule
+
+Every signed-in person can read a non-rejected report and say Me too (except on their own report).
+Rejected reports stay visible to their owner and admins. The public home page stays anonymous.

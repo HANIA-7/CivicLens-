@@ -51,12 +51,12 @@ async function ListContent({ searchParams }: { searchParams: Record<string, stri
 
   return (
     <div className="flex flex-col gap-4">
-      <ul className="grid gap-4">
+      <ul className="grid grid-cols-1 gap-4">
         {result.items.map((item) => (
           <li key={item.id}>
             <Link
               href={`/complaints/${item.id}`}
-              className="flex flex-col gap-4 rounded-[20px] border border-[var(--border-strong)] bg-white p-4 transition-colors hover:border-[var(--slate)] sm:flex-row sm:items-center"
+              className="flex min-w-0 flex-col gap-4 overflow-hidden rounded-[20px] border border-[var(--border-strong)] bg-white p-4 transition-colors hover:border-[var(--slate)] sm:flex-row sm:items-center"
             >
               {item.image_url ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -130,7 +130,7 @@ export default async function ComplaintsPage({
       <PageHeader
         eyebrow="My reports"
         title="Your reports"
-        description="Only your reports appear here. Only you and admins can open them."
+        description="Reports you sent. Other signed-in people can read them in Community Reports."
         action={
           <Button asChild variant="action">
             <Link href="/report">

@@ -185,6 +185,7 @@
 
 @layer utilities {
   .card-surface {
+    min-width: 0;
     background: var(--card);
     border: 1px solid var(--border-strong);
     border-radius: 1.25rem;

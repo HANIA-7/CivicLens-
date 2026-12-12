@@ -1,11 +1,14 @@
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, CircleCheck, Clock, FileText } from "lucide-react";
+import { ArrowRight, CircleCheck, Clock, FileText } from "lucide-react";
 import { requireAdmin } from "@/server/guards";
 import { getAnalytics } from "@/server/services/analytics";
+import { getDashboardStats } from "@/server/services/dashboard";
+import { WelcomeBanner } from "@/components/dashboard/welcome-banner";
+import { DashboardStatCard } from "@/components/dashboard/stat-card";
 import { civicHotspots } from "@/server/services/geospatial";
 import { listComplaints } from "@/server/services/complaint";
 import { StatusBadge, CategoryTag } from "@/components/common/status-badge";
-import { StatCard, PageHeader, Notice } from "@/components/layout/page-parts";
+import { Notice } from "@/components/layout/page-parts";
 import { CategoryChart, StatusChart, TrendChart } from "@/components/charts/lazy-charts";
 import { Button } from "@/components/ui/button";
 import { formatRelative } from "@/lib/utils";
@@ -16,10 +19,12 @@ export const metadata = { title: "Admin overview" };
 export const dynamic = "force-dynamic";
 
 export default async function AdminDashboardPage() {
-  await requireAdmin();
+  const admin = await requireAdmin();
+  const adminName = admin.fullName.split(" ")[0] || "there";
 
-  const [analytics, hotspots, queue] = await Promise.all([
+  const [analytics, cityStats, hotspots, queue] = await Promise.all([
     getAnalytics().catch(() => null),
+    getDashboardStats({ userId: null, days: 30 }).catch(() => null),
     civicHotspots({ minReports: HOTSPOT_MIN_REPORTS }).catch(() => []),
     listComplaints({
       filters: { sort: "priority" },
@@ -28,20 +33,23 @@ export default async function AdminDashboardPage() {
   ]);
 
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        eyebrow="Admin overview"
-        title="What needs attention"
-        description="Every number comes from real reports in the database. Nothing is estimated."
-        action={
-          <Button asChild>
-            <Link href="/admin/complaints">
-              <ArrowRight aria-hidden />
-              Open the queue
-            </Link>
-          </Button>
-        }
-      />
+    <div className="flex flex-col gap-5">
+      <WelcomeBanner firstName={adminName} />
+
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="font-heading text-xl font-bold">What needs attention</h2>
+          <p className="text-sm text-[var(--muted-on-white)]">
+            Every number comes from real reports in the database. Nothing is estimated.
+          </p>
+        </div>
+        <Button asChild>
+          <Link href="/admin/complaints">
+            <ArrowRight aria-hidden />
+            Open the queue
+          </Link>
+        </Button>
+      </div>
 
       {!analytics ? (
         <Notice tone="danger">
@@ -49,30 +57,38 @@ export default async function AdminDashboardPage() {
         </Notice>
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          label="All reports"
-          value={analytics?.total ?? 0}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <DashboardStatCard
+          label="Total Reports"
+          value={cityStats?.total.value ?? analytics?.total ?? 0}
+          previous={cityStats?.total.previous ?? 0}
+          daily={cityStats?.total.daily ?? []}
+          tone="blue"
           icon={<FileText className="h-5 w-5" aria-hidden />}
         />
-        <StatCard
-          label="Urgent"
-          value={analytics?.highPriority ?? 0}
-          icon={<AlertTriangle className="h-5 w-5" aria-hidden />}
-          tone="urgent"
-          hint="Open reports at 60+"
-        />
-        <StatCard
-          label="Being fixed"
-          value={analytics?.byStatus.in_progress ?? 0}
-          icon={<Clock className="h-5 w-5" aria-hidden />}
-          tone="fixing"
-        />
-        <StatCard
-          label="Fixed"
-          value={analytics?.byStatus.resolved ?? 0}
+        <DashboardStatCard
+          label="Resolved"
+          value={cityStats?.resolved.value ?? analytics?.byStatus.resolved ?? 0}
+          previous={cityStats?.resolved.previous ?? 0}
+          daily={cityStats?.resolved.daily ?? []}
+          tone="green"
           icon={<CircleCheck className="h-5 w-5" aria-hidden />}
-          tone="fixed"
+        />
+        <DashboardStatCard
+          label="In Progress"
+          value={cityStats?.inProgress.value ?? analytics?.byStatus.in_progress ?? 0}
+          previous={cityStats?.inProgress.previous ?? 0}
+          daily={cityStats?.inProgress.daily ?? []}
+          tone="orange"
+          icon={<Clock className="h-5 w-5" aria-hidden />}
+        />
+        <DashboardStatCard
+          label="This Week"
+          value={cityStats?.thisWeek.value ?? analytics?.last30Days ?? 0}
+          previous={cityStats?.thisWeek.previous ?? 0}
+          daily={cityStats?.thisWeek.daily ?? []}
+          tone="indigo"
+          icon={<FileText className="h-5 w-5" aria-hidden />}
         />
       </div>
 

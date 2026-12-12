@@ -8,7 +8,7 @@ vi.mock("@google/genai", () => ({
   },
 }));
 
-import { generateJson } from "./gemini";
+import { AI_MODEL_FALLBACK, generateJson } from "./gemini";
 
 const params = {
   images: [{ bytes: new Uint8Array([1, 2, 3]), mimeType: "image/jpeg" }],
@@ -66,6 +66,6 @@ describe("Gemini JSON provider", () => {
       .mockResolvedValueOnce({ text: '{"fallback":true}' });
 
     const result = await generateJson(params);
-    expect(result.model).toBe("gemini-flash-latest");
+    expect(result.model).toBe(AI_MODEL_FALLBACK);
   });
 });

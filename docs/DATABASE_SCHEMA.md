@@ -110,6 +110,19 @@ the server (secret key) writes after its own checks.
 
 All keep `search_path = public, extensions, pg_temp` where they use PostGIS, are `security definer`,
 and `EXECUTE` is revoked from `public`, `anon` and `authenticated` and granted to `service_role`.
+
+## Migration 0004 — dashboard, search and hardening
+
+- `dashboard_stats(p_user_id uuid, p_days integer)` returns JSON: `periodDays`, four cards
+  (`total`, `resolved`, `inProgress`, `thisWeek`) with `value`, `previous` and a daily `daily` array,
+  the period `trend` and `statusCounts`. `p_user_id = null` means the whole city. Server only.
+- New indexes: `complaints_address_trgm_idx` (search on address), `notifications_unread_idx` (partial,
+  unread bell), `complaints_visible_created_idx` (partial, community list).
+- Trigger functions (`set_updated_at`, `set_complaint_location`, `complaints_set_severity_rank`,
+  `sync_supporters_count`, `protect_profile_role`) are no longer executable by `anon` or `authenticated`.
+- 0001-0003 are idempotent: `search_path = public, extensions, pg_temp` at the top of 0001 for
+  `geography` and `gin_trgm_ops`, and every function that uses PostGIS carries the same path.
+  `civic_hotspots` is dropped before it is replaced, and the `counts.category_count` fix is in 0001 too.
 Priority scoring itself stays in TypeScript (`src/server/services/priority.ts`), so there is one
 source of truth. `npm run recalc:priority` refreshes every system-scored report and never touches
 `priority_source = 'admin'`.
