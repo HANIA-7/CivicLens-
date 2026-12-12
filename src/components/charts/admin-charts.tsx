@@ -22,21 +22,21 @@ export function CategoryChart({ data }: { data: Array<{ category: Category; coun
   return (
     <ResponsiveContainer width="100%" height={250}>
       <BarChart data={data} margin={{ top: 8, right: 8, bottom: 8, left: -18 }}>
-        <CartesianGrid stroke="#DFE6EE" strokeDasharray="3 3" vertical={false} />
+        <CartesianGrid stroke="#e3ebfb" strokeDasharray="3 3" vertical={false} />
         <XAxis
           dataKey="category"
           tickFormatter={(value: Category) => CATEGORY_LABELS[value]}
-          tick={{ fontSize: 11, fill: "#55657B" }}
+          tick={{ fontSize: 11, fill: "#667494" }}
           interval={0}
           angle={-18}
           textAnchor="end"
           height={58}
         />
-        <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: "#55657B" }} />
+        <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: "#667494" }} />
         <Tooltip
           formatter={(value) => [`${value ?? 0} reports`, "Count"]}
           labelFormatter={(value) => CATEGORY_LABELS[value as Category] ?? String(value)}
-          contentStyle={{ borderRadius: 12, borderColor: "#CBD6E2", fontSize: 14 }}
+          contentStyle={{ borderRadius: 12, borderColor: "#dfe7f8", fontSize: 14 }}
         />
         <Bar dataKey="count" radius={[8, 8, 0, 0]}>
           {data.map((row) => (
@@ -75,7 +75,7 @@ export function StatusChart({ data }: { data: Record<Status, number> }) {
           </Pie>
           <Tooltip
             formatter={(value) => [`${value ?? 0} reports`, "Count"]}
-            contentStyle={{ borderRadius: 12, borderColor: "#CBD6E2", fontSize: 14 }}
+            contentStyle={{ borderRadius: 12, borderColor: "#dfe7f8", fontSize: 14 }}
           />
         </PieChart>
       </ResponsiveContainer>
@@ -102,22 +102,22 @@ export function TrendChart({ data }: { data: Array<{ date: string; count: number
   return (
     <ResponsiveContainer width="100%" height={250}>
       <LineChart data={data} margin={{ top: 8, right: 12, bottom: 8, left: -20 }}>
-        <CartesianGrid stroke="#DFE6EE" strokeDasharray="3 3" vertical={false} />
+        <CartesianGrid stroke="#e3ebfb" strokeDasharray="3 3" vertical={false} />
         <XAxis
           dataKey="date"
-          tick={{ fontSize: 11, fill: "#55657B" }}
+          tick={{ fontSize: 11, fill: "#667494" }}
           tickFormatter={(value: string) => value.slice(5)}
           interval={4}
         />
-        <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: "#55657B" }} />
+        <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: "#667494" }} />
         <Tooltip
           formatter={(value) => [`${value ?? 0} reports`, "Count"]}
-          contentStyle={{ borderRadius: 12, borderColor: "#CBD6E2", fontSize: 14 }}
+          contentStyle={{ borderRadius: 12, borderColor: "#dfe7f8", fontSize: 14 }}
         />
         <Line
           type="monotone"
           dataKey="count"
-          stroke="#1F3450"
+          stroke="#315fea"
           strokeWidth={2.5}
           dot={false}
           activeDot={{ r: 4 }}

@@ -289,10 +289,11 @@ export async function decideResolution(params: {
 
   const { data: complaintRow } = await admin
     .from("complaints")
-    .select("status")
+    .select("status, user_id, title")
     .eq("id", params.complaintId)
     .maybeSingle();
-  const currentStatus = (complaintRow as { status?: string } | null)?.status ?? null;
+  const complaint = complaintRow as { status?: string; user_id?: string; title?: string } | null;
+  const currentStatus = complaint?.status ?? null;
 
   if (input.decision === "confirmed_resolved" && currentStatus && currentStatus !== "resolved") {
     await changeStatus({
@@ -301,14 +302,29 @@ export async function decideResolution(params: {
       status: "resolved",
       remarks: `Resolved with after-photo evidence.${input.note ? ` ${input.note}` : ""}`,
     });
-  } else if (input.decision === "not_resolved" && input.note) {
+  } else if (input.decision === "not_resolved") {
     await admin.from("complaint_history").insert({
       complaint_id: params.complaintId,
       changed_by: params.admin.id,
       old_status: currentStatus,
       new_status: currentStatus,
-      remarks: `After-photo check: not resolved. ${input.note}`.slice(0, 1000),
+      remarks: `After-photo check: not resolved.${input.note ? ` ${input.note}` : ""}`.slice(0, 1000),
     });
+
+    // The citizen must hear about a failed check too, even without a status change.
+    if (complaint?.user_id) {
+      const { error: notifyError } = await admin.from("notifications").insert({
+        user_id: complaint.user_id,
+        complaint_id: params.complaintId,
+        title: "After-photo check: still not fixed",
+        message: `An admin checked the after photo for "${complaint.title ?? "your report"}". The issue still needs work.`,
+      });
+      if (notifyError) {
+        logger.warn("Could not notify the citizen about the failed check", {
+          message: notifyError.message,
+        });
+      }
+    }
   }
 
   return { check: await withUrl(updated as unknown as ResolutionCheck), status: currentStatus ?? "unknown" };

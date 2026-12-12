@@ -29,6 +29,7 @@ import { Skeleton } from "@/components/ui/badge";
 import { MapView } from "@/components/maps/map-view";
 import { PhotoInput, type PhotoSelection } from "@/components/forms/photo-input";
 import { MeTooButton } from "@/components/complaints/me-too-button";
+import { VisibilityNotice } from "@/components/forms/visibility-notice";
 import { reverseGeocode } from "@/lib/geocode";
 
 type Step = 1 | 2 | 3;
@@ -475,6 +476,7 @@ export function ReportForm() {
             disabled={submitting}
             title="Step 1 · Photo"
           />
+          <VisibilityNotice />
 
           {photo ? (
             <div className="rounded-2xl border border-[var(--border-strong)] bg-[var(--page)] p-4">
@@ -629,6 +631,7 @@ export function ReportForm() {
       {step === 3 ? (
         <section className="fade-in flex flex-col gap-4 rounded-[20px] border border-[var(--border-strong)] bg-white p-5 sm:p-6">
           <h2 className="font-heading text-lg font-bold">Step 3 · Place</h2>
+          <VisibilityNotice />
 
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" variant="outline" onClick={useMyLocation} disabled={locating}>

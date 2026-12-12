@@ -99,6 +99,16 @@ interface HistoryRow {
   created_at: string;
 }
 
+/** Rejected reports look missing to everyone except their owner and admins. */
+export function canViewReport(
+  status: Status,
+  ownerId: string,
+  viewer: SessionUserLike,
+): boolean {
+  if (status !== "rejected") return true;
+  return viewer.id === ownerId || viewer.role === "admin";
+}
+
 export interface BuildDetailInput {
   row: ComplaintRow;
   viewer: SessionUserLike;
@@ -190,9 +200,7 @@ export async function getReportDetail(
   if (!data) throw notFound("Report not found");
 
   const row = data as unknown as ComplaintRow;
-  const isOwner = row.user_id === viewer.id;
-  const isAdmin = viewer.role === "admin";
-  if (row.status === "rejected" && !isOwner && !isAdmin) {
+  if (!canViewReport(row.status, row.user_id, viewer)) {
     throw notFound("Report not found");
   }
 

@@ -39,7 +39,7 @@ export const MAIN_NAV: NavItem[] = [
 ];
 
 export const ADMIN_NAV: NavItem[] = [
-  { href: "/admin", label: "Dashboard", icon: LayoutDashboard, roles: ["admin"], exact: true },
+  { href: "/admin", label: "Admin home", icon: LayoutDashboard, roles: ["admin"], exact: true },
   { href: "/admin/complaints", label: "Fix these first", icon: ListFilter, roles: ["admin"], exact: true },
   { href: "/admin/reports", label: "All complaints", icon: ClipboardList, roles: ["admin"] },
   { href: "/admin/map", label: "Admin map", icon: Map, roles: ["admin"] },
