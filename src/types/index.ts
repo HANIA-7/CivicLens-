@@ -41,6 +41,7 @@ export interface Complaint {
   priority_updated_by: string | null;
   priority_updated_at: string | null;
   status: Status;
+  supporters_count: number;
   created_at: string;
   updated_at: string;
   image_url?: string | null;
@@ -57,18 +58,23 @@ export interface PublicComplaint {
   latitude: number;
   longitude: number;
   created_at: string;
+  priority_score?: number;
+  supporters_count?: number;
   distance_m?: number;
   is_owner?: boolean;
+  supported?: boolean;
 }
 
 export interface PriorityBreakdown {
   severity: number;
   nearbySimilar: number;
+  supporters: number;
   recency: number;
   categoryRisk: number;
   total: number;
   severityValue: Severity | null;
   nearbySimilarReports: number;
+  supportersCount: number;
   ageDays: number | null;
   category: Category;
   capped: boolean;
@@ -121,6 +127,32 @@ export interface Hotspot {
   max_severity: string | null;
   avg_severity_rank: number | null;
   category_counts: Record<string, number>;
+  complaint_ids: string[];
+}
+
+export interface ResolutionCheck {
+  id: string;
+  complaint_id: string;
+  after_image_path: string;
+  uploaded_by: string | null;
+  same_location: "same" | "different" | "unclear" | null;
+  assessment: "likely_resolved" | "partially_resolved" | "still_visible" | "inconclusive" | null;
+  reason: string | null;
+  confidence: number | null;
+  ai_model: string | null;
+  ai_status: "completed" | "failed";
+  error_message: string | null;
+  admin_decision: "confirmed_resolved" | "not_resolved" | null;
+  admin_note: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  created_at: string;
+  after_image_url?: string | null;
+}
+
+export interface SupportState {
+  supporters: number;
+  supported: boolean;
 }
 
 export interface Paged<T> {

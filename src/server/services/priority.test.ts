@@ -30,6 +30,40 @@ describe("computePriority", () => {
     expect(isHighPriority(result.total)).toBe(true);
   });
 
+  it("adds three points per supporter and caps them at 15", () => {
+    const four = computePriority({
+      severity: "low",
+      createdAt: now,
+      category: "garbage_sanitation",
+      supporters: 4,
+      now,
+    });
+    expect(four.supporters).toBe(12);
+    expect(four.supportersCount).toBe(4);
+
+    const many = computePriority({
+      severity: "low",
+      createdAt: now,
+      category: "garbage_sanitation",
+      supporters: 20,
+      now,
+    });
+    expect(many.supporters).toBe(15);
+  });
+
+  it("keeps the total at or below 100 with nearby and supporter points", () => {
+    const result = computePriority({
+      severity: "critical",
+      createdAt: now,
+      category: "roads_potholes",
+      nearbySimilarReports: 10,
+      supporters: 10,
+      now,
+    });
+    expect(result.total).toBeLessThanOrEqual(100);
+    expect(result.capped).toBe(true);
+  });
+
   it("caps nearby points at 20", () => {
     const result = computePriority({
       severity: "low",

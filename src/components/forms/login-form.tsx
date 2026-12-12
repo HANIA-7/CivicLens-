@@ -45,28 +45,27 @@ export function LoginForm({ redirectTo }: { redirectTo: string }) {
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4" noValidate>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="email" className="text-white/90">
-          Email
-        </Label>
+        <Label htmlFor="email">Email</Label>
         <Input id="email" type="email" autoComplete="email" {...register("email")} />
         <FieldError>{errors.email?.message}</FieldError>
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="password" className="text-white/90">
-          Password
-        </Label>
+        <Label htmlFor="password">Password</Label>
         <Input id="password" type="password" autoComplete="current-password" {...register("password")} />
         <FieldError>{errors.password?.message}</FieldError>
       </div>
 
       {serverError ? (
-        <p role="alert" className="rounded-xl border border-white/30 bg-white/10 px-3 py-2 text-xs text-white">
+        <p
+          role="alert"
+          className="rounded-2xl border border-[#E7B3AA] bg-[#FBE3DF] px-4 py-3 text-sm font-medium text-[var(--status-urgent)]"
+        >
           {serverError}
         </p>
       ) : null}
 
-      <Button type="submit" variant="onDark" disabled={isSubmitting}>
+      <Button type="submit" size="lg" disabled={isSubmitting}>
         {isSubmitting ? "Signing in…" : "Sign in"}
       </Button>
     </form>

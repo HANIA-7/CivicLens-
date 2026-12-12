@@ -2,26 +2,40 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Eye, LogOut, Map, PlusCircle, LayoutDashboard, UserRound, ShieldCheck } from "lucide-react";
+import { useState } from "react";
+import {
+  Eye,
+  LayoutDashboard,
+  Loader2,
+  LogOut,
+  Map,
+  PlusCircle,
+  ShieldCheck,
+  UserRound,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { Button } from "@/components/ui/button";
+import { BiggerTextToggle } from "./bigger-text-toggle";
 
 const LINKS = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/report", label: "Report", icon: PlusCircle },
-  { href: "/complaints", label: "My reports", icon: Eye },
+  { href: "/dashboard", label: "Home", icon: LayoutDashboard },
   { href: "/map", label: "Map", icon: Map },
+  { href: "/complaints", label: "My reports", icon: Eye },
   { href: "/profile", label: "Profile", icon: UserRound },
 ];
 
 export function SiteHeader({ isAdmin }: { isAdmin: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
+  const [signingOut, setSigningOut] = useState(false);
 
   async function signOut() {
+    setSigningOut(true);
     try {
       await getSupabaseBrowserClient().auth.signOut();
+    } catch {
+      // Even a failed sign-out clears the page state below.
     } finally {
       router.push("/login");
       router.refresh();
@@ -29,11 +43,14 @@ export function SiteHeader({ isAdmin }: { isAdmin: boolean }) {
   }
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[var(--pale-mist)] bg-[var(--cloud)]/95 backdrop-blur">
+    <header className="sticky top-0 z-30 border-b border-[var(--border-strong)] bg-white/95 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
-        <Link href="/dashboard" className="flex items-center gap-2 font-heading font-bold text-[var(--navy)]">
-          <span className="grid h-8 w-8 place-items-center rounded-full bg-[var(--slate-ink)] text-white">
-            <Eye className="h-4 w-4" aria-hidden />
+        <Link
+          href="/dashboard"
+          className="flex items-center gap-2 font-heading text-lg font-bold text-[var(--navy)]"
+        >
+          <span className="grid h-10 w-10 place-items-center rounded-full bg-[var(--navy)] text-white">
+            <Eye className="h-5 w-5" aria-hidden />
           </span>
           CivicLens
         </Link>
@@ -47,10 +64,10 @@ export function SiteHeader({ isAdmin }: { isAdmin: boolean }) {
                 href={link.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium transition-colors",
+                  "flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition-colors",
                   active
-                    ? "bg-[var(--pale-mist)] text-[var(--navy)]"
-                    : "text-[var(--muted-text)] hover:bg-[var(--pale-mist)]/40",
+                    ? "bg-[var(--soft-fill)] text-[var(--navy)]"
+                    : "text-[var(--muted-text)] hover:bg-[var(--page)] hover:text-[var(--navy)]",
                 )}
               >
                 <link.icon className="h-4 w-4" aria-hidden />
@@ -61,7 +78,7 @@ export function SiteHeader({ isAdmin }: { isAdmin: boolean }) {
           {isAdmin ? (
             <Link
               href="/admin"
-              className="flex items-center gap-1.5 rounded-full bg-[var(--navy)] px-3 py-2 text-sm font-medium text-white hover:bg-[var(--slate-ink)]"
+              className="flex min-h-11 items-center gap-1.5 rounded-full bg-[var(--navy)] px-3.5 text-sm font-semibold text-white hover:bg-[var(--slate)]"
             >
               <ShieldCheck className="h-4 w-4" aria-hidden />
               Admin
@@ -69,37 +86,30 @@ export function SiteHeader({ isAdmin }: { isAdmin: boolean }) {
           ) : null}
         </nav>
 
-        <Button variant="ghost" size="sm" onClick={signOut} aria-label="Sign out">
-          <LogOut className="h-4 w-4" aria-hidden />
-          <span className="hidden sm:inline">Sign out</span>
-        </Button>
-      </div>
-
-      <nav aria-label="Mobile" className="flex gap-1 overflow-x-auto px-3 pb-2 md:hidden">
-        {LINKS.map((link) => {
-          const active = pathname === link.href || pathname.startsWith(`${link.href}/`);
-          return (
-            <Link
-              key={link.href}
-              href={link.href}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium",
-                active ? "bg-[var(--pale-mist)] text-[var(--navy)]" : "text-[var(--muted-text)]",
-              )}
-            >
-              <link.icon className="h-3.5 w-3.5" aria-hidden />
-              {link.label}
+        <div className="flex items-center gap-2">
+          <BiggerTextToggle />
+          <Button asChild variant="action" size="sm" className="hidden sm:inline-flex">
+            <Link href="/report">
+              <PlusCircle aria-hidden />
+              Report
             </Link>
-          );
-        })}
-        {isAdmin ? (
-          <Link href="/admin" className="flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--navy)] px-3 py-1.5 text-xs font-medium text-white">
-            <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
-            Admin
-          </Link>
-        ) : null}
-      </nav>
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={signOut}
+            disabled={signingOut}
+            aria-label="Sign out"
+          >
+            {signingOut ? (
+              <Loader2 className="animate-spin" aria-hidden />
+            ) : (
+              <LogOut aria-hidden />
+            )}
+            <span className="hidden lg:inline">{signingOut ? "Signing out…" : "Sign out"}</span>
+          </Button>
+        </div>
+      </div>
     </header>
   );
 }

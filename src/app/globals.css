@@ -1,43 +1,65 @@
 @import "tailwindcss";
 
 :root {
+  /* Hania's palette. Every colour in the app comes from here. */
   --navy: #1f3450;
-  --slate-ink: #3f5169;
-  --button-hover: #324258;
-  --slate-blue: #607794;
-  --mist-blue: #9db0c5;
-  --pale-mist: #cbd6e2;
-  --off-white: #ececec;
-  --cloud: #f6f7f8;
+  --slate: #3f5169;
+  --orange: #c2410c;
+  --orange-hover: #9a340a;
+  --page: #eef1f5;
+  --card: #ffffff;
+  --border-strong: #cbd6e2;
+  --border-soft: #dfe6ee;
+  --soft-fill: #dfe6ee;
   --body-text: #33445b;
   --muted-text: #55657b;
-  --success: #3d6b55;
-  --severity-low: #607794;
-  --severity-medium: #8a6420;
-  --severity-high: #a64b3c;
-  --critical: #7e2330;
+  --status-urgent: #a32c1d;
+  --status-fixing: #8a5a00;
+  --status-fixed: #166534;
 
-  /* shadcn theme tokens mapped to the CivicLens palette */
-  --background: var(--off-white);
+  --pin-urgent: #ff6b5e;
+  --pin-open: #ffc247;
+  --pin-fixed: #4fd99a;
+
+  --tag-potholes: #ffe8a3;
+  --tag-garbage: #c9f2d8;
+  --tag-streetlights: #dcd5ff;
+  --tag-water: #cdeafd;
+
+  /* Legacy names kept so older markup follows the same palette. */
+  --slate-ink: var(--slate);
+  --button-hover: #324258;
+  --slate-blue: var(--slate);
+  --mist-blue: var(--soft-fill);
+  --pale-mist: var(--border-strong);
+  --off-white: var(--page);
+  --cloud: var(--card);
+  --success: var(--status-fixed);
+  --severity-low: #55657b;
+  --severity-medium: var(--status-fixing);
+  --severity-high: var(--status-urgent);
+  --critical: var(--status-urgent);
+
+  /* shadcn theme tokens */
+  --background: var(--page);
   --foreground: var(--body-text);
-  --card: var(--cloud);
   --card-foreground: var(--body-text);
   --popover: #ffffff;
   --popover-foreground: var(--body-text);
-  --primary: var(--slate-ink);
+  --primary: var(--slate);
   --primary-foreground: #ffffff;
-  --secondary: var(--pale-mist);
+  --secondary: var(--soft-fill);
   --secondary-foreground: var(--navy);
-  --muted: #e3e7ec;
+  --muted: var(--soft-fill);
   --muted-foreground: var(--muted-text);
-  --accent: var(--mist-blue);
+  --accent: var(--soft-fill);
   --accent-foreground: var(--navy);
-  --destructive: var(--critical);
+  --destructive: var(--status-urgent);
   --destructive-foreground: #ffffff;
-  --border: var(--pale-mist);
-  --input: var(--pale-mist);
-  --ring: var(--slate-blue);
-  --radius: 1rem;
+  --border: var(--border-strong);
+  --input: var(--border-strong);
+  --ring: var(--navy);
+  --radius: 1.25rem;
 }
 
 @theme inline {
@@ -61,16 +83,22 @@
   --color-ring: var(--ring);
 
   --color-navy: var(--navy);
-  --color-slate-ink: var(--slate-ink);
-  --color-slate-blue: var(--slate-blue);
-  --color-mist-blue: var(--mist-blue);
-  --color-pale-mist: var(--pale-mist);
-  --color-off-white: var(--off-white);
-  --color-cloud: var(--cloud);
+  --color-slate-ink: var(--slate);
+  --color-slate-blue: var(--slate);
+  --color-mist-blue: var(--soft-fill);
+  --color-pale-mist: var(--border-strong);
+  --color-off-white: var(--page);
+  --color-cloud: var(--card);
   --color-body: var(--body-text);
   --color-muted-text: var(--muted-text);
-  --color-success: var(--success);
-  --color-critical: var(--critical);
+  --color-success: var(--status-fixed);
+  --color-critical: var(--status-urgent);
+  --color-orange: var(--orange);
+
+  /* Body text is at least 16 px everywhere; 14 px is only for small chips. */
+  --text-xs: 0.875rem;
+  --text-sm: 1rem;
+  --text-base: 1.0625rem;
 
   --font-heading: var(--font-urbanist), system-ui, sans-serif;
   --font-body: var(--font-montserrat), system-ui, sans-serif;
@@ -85,12 +113,19 @@
 
   html {
     -webkit-text-size-adjust: 100%;
+    font-size: 100%;
+  }
+
+  html[data-bigger-text="true"] {
+    font-size: 120%;
   }
 
   body {
-    background-color: var(--off-white);
+    background-color: var(--page);
     color: var(--body-text);
     font-family: var(--font-body);
+    font-size: 1rem;
+    line-height: 1.55;
     -webkit-font-smoothing: antialiased;
   }
 
@@ -100,47 +135,179 @@
   h4 {
     font-family: var(--font-heading);
     color: var(--navy);
+    font-weight: 700;
     letter-spacing: -0.01em;
+    line-height: 1.2;
   }
 
   :focus-visible {
-    outline: 2px solid var(--ring);
+    outline: 3px solid var(--navy);
     outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--tag-potholes);
+    color: var(--navy);
   }
 }
 
 @layer utilities {
-  .glass-panel {
-    background: color-mix(in srgb, #10243c 72%, transparent);
-    backdrop-filter: blur(14px) saturate(120%);
-    -webkit-backdrop-filter: blur(14px) saturate(120%);
-    border: 1px solid color-mix(in srgb, var(--mist-blue) 40%, transparent);
-    color: #f2f5f8;
+  .card-surface {
+    background: var(--card);
+    border: 1px solid var(--border-strong);
+    border-radius: 1.25rem;
+    box-shadow: 0 18px 40px -34px rgba(31, 52, 80, 0.5);
   }
 
   .hero-gradient {
-    background: linear-gradient(
-      180deg,
-      var(--off-white) 0%,
-      #dfe6ee 22%,
-      var(--mist-blue) 52%,
-      #6b829d 72%,
-      var(--navy) 100%
-    );
+    background:
+      radial-gradient(circle at 12% 8%, rgba(223, 230, 238, 0.9), transparent 55%),
+      linear-gradient(180deg, var(--page) 0%, #f5f7fa 60%, var(--page) 100%);
   }
 
-  .card-surface {
-    background: var(--cloud);
-    border: 1px solid var(--pale-mist);
-    border-radius: 1.25rem;
-    box-shadow: 0 10px 30px -22px rgba(31, 52, 80, 0.55);
+  .soft-fill {
+    background: var(--soft-fill);
+  }
+
+  .skeleton-shimmer {
+    background: linear-gradient(
+      90deg,
+      var(--soft-fill) 25%,
+      #eef2f7 37%,
+      var(--soft-fill) 63%
+    );
+    background-size: 400% 100%;
+    animation: shimmer 1.4s ease-in-out infinite;
+  }
+
+  .fade-in {
+    animation: fade-in 200ms ease-out both;
+  }
+
+  .slide-up {
+    animation: slide-up 220ms ease-out both;
+  }
+
+  .pin-glow {
+    filter: drop-shadow(0 0 8px rgba(255, 194, 71, 0.55));
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar {
+    scrollbar-width: none;
   }
 }
 
+@keyframes shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* MapLibre surfaces use the same tokens. */
 .maplibregl-popup-content {
-  border-radius: 12px !important;
+  border-radius: 16px !important;
   font-family: var(--font-body);
   color: var(--body-text);
+  padding: 14px 16px !important;
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 18px 40px -28px rgba(31, 52, 80, 0.7);
+  max-width: 280px;
+}
+
+.maplibregl-popup-content h3 {
+  font-family: var(--font-heading);
+  font-size: 1rem;
+  color: var(--navy);
+  margin: 0 0 4px;
+}
+
+.maplibregl-popup-content p {
+  margin: 2px 0;
+  font-size: 0.875rem;
+}
+
+.maplibregl-popup-content a {
+  color: var(--navy);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.maplibregl-popup-content button {
+  margin-top: 8px;
+  border-radius: 999px;
+  background: var(--navy);
+  color: #fff;
+  font-weight: 600;
+  padding: 6px 14px;
+  border: none;
+  cursor: pointer;
+}
+
+.maplibregl-popup-content button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.maplibregl-ctrl-group button {
+  width: 34px;
+  height: 34px;
+}
+
+.map-legend {
+  background: color-mix(in srgb, var(--navy) 88%, transparent);
+  color: #fff;
+  border-radius: 14px;
+  padding: 8px 12px;
+  font-size: 0.8125rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.legend-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  margin-right: 5px;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.15);
+}
+
+/* Range input used by the before/after slider. */
+.compare-range {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: ew-resize;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -148,6 +315,8 @@
   *::before,
   *::after {
     animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
   }
 }

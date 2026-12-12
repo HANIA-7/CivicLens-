@@ -1,15 +1,19 @@
 import { ReportForm } from "@/components/forms/report-form";
 
-export const metadata = { title: "Report an issue" };
+export const metadata = { title: "Report a problem" };
 
 export default function ReportPage() {
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
       <div>
-        <h1 className="font-heading text-2xl font-bold sm:text-3xl">Report an issue</h1>
-        <p className="mt-1 text-sm text-[var(--muted-text)]">
-          A photo, a short description and the exact spot are enough. Fields marked with * are
-          required.
+        <p className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--muted-text)]">
+          Report a problem
+        </p>
+        <h1 className="font-heading text-2xl font-bold sm:text-3xl">
+          Three short steps and it is on the map
+        </h1>
+        <p className="mt-1 text-base text-[var(--muted-text)]">
+          Take a photo, check the details, show the place. You can edit everything before you send.
         </p>
       </div>
       <ReportForm />

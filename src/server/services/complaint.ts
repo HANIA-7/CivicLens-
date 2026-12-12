@@ -13,13 +13,14 @@ import type {
 import { getSupabaseAdmin } from "../supabase-admin";
 import { AppError, badRequest, conflict, forbidden, notFound } from "../errors";
 import { logger } from "../logger";
-import { createSignedImageUrl, deleteComplaintImage } from "./storage";
+import { createSignedImageUrl, createSignedImageUrls, deleteComplaintImage } from "./storage";
 import { computePriority } from "./priority";
+import { recalculatePriority } from "./priority-refresh";
 import { canTransition, transitionError } from "./status";
 import { assertOwnerOrAdmin } from "./helpers";
 
 const COMPLAINT_COLUMNS =
-  "id, user_id, title, description, category, image_path, latitude, longitude, address_text, severity, severity_source, priority_score, priority_breakdown, priority_source, priority_updated_by, priority_updated_at, status, created_at, updated_at";
+  "id, user_id, title, description, category, image_path, latitude, longitude, address_text, severity, severity_source, priority_score, priority_breakdown, priority_source, priority_updated_by, priority_updated_at, status, supporters_count, created_at, updated_at";
 
 export interface CreateComplaintInput {
   id?: string;
@@ -58,6 +59,16 @@ export async function createComplaint(userId: string, input: CreateComplaintInpu
   });
 
   if (error) {
+    // Same idempotency key twice: return the report that already exists.
+    if (error.code === "23505") {
+      const { data: existing } = await admin
+        .from("complaints")
+        .select(COMPLAINT_COLUMNS)
+        .eq("id", id)
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (existing) return existing as unknown as Complaint;
+    }
     logger.error("create_complaint failed", { message: error.message });
     throw new AppError("INTERNAL_ERROR", "Could not save the report. Please try again.", {
       reason: error.message,
@@ -66,7 +77,16 @@ export async function createComplaint(userId: string, input: CreateComplaintInpu
 
   const row = Array.isArray(data) ? data[0] : data;
   if (!row) throw new AppError("INTERNAL_ERROR", "The report could not be created");
-  return row as Complaint;
+
+  // Nearby reports are known only after the row exists, so score it now.
+  await recalculatePriority(id);
+  const { data: scored } = await admin
+    .from("complaints")
+    .select(COMPLAINT_COLUMNS)
+    .eq("id", id)
+    .maybeSingle();
+
+  return (scored ?? row) as Complaint;
 }
 
 export async function getComplaintForViewer(
@@ -133,10 +153,17 @@ export async function listComplaints(params: {
       query = query.order("created_at", { ascending: true });
       break;
     case "priority":
-      query = query.order("priority_score", { ascending: false });
+      // Score first, then severity rank, then the newest report.
+      query = query
+        .order("priority_score", { ascending: false })
+        .order("severity_rank", { ascending: false })
+        .order("created_at", { ascending: false });
       break;
     case "severity": {
-      query = query.order("priority_score", { ascending: false });
+      query = query
+        .order("severity_rank", { ascending: false })
+        .order("priority_score", { ascending: false })
+        .order("created_at", { ascending: false });
       break;
     }
     default:
@@ -149,12 +176,9 @@ export async function listComplaints(params: {
     throw new AppError("INTERNAL_ERROR", "Could not load reports");
   }
 
-  const items = await Promise.all(
-    ((data ?? []) as unknown as Complaint[]).map(async (row) => ({
-      ...row,
-      image_url: await createSignedImageUrl(row.image_path),
-    })),
-  );
+  const rows = (data ?? []) as unknown as Complaint[];
+  const urls = await createSignedImageUrls(rows.map((row) => row.image_path));
+  const items = rows.map((row) => ({ ...row, image_url: urls.get(row.image_path) ?? null }));
 
   const total = count ?? items.length;
   return {

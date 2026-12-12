@@ -64,6 +64,7 @@ export async function civicHotspots(params: {
     max_severity: (row.max_severity as string) ?? null,
     avg_severity_rank: row.avg_severity_rank === null ? null : Number(row.avg_severity_rank),
     category_counts: (row.category_counts as Record<string, number>) ?? {},
+    complaint_ids: Array.isArray(row.complaint_ids) ? (row.complaint_ids as string[]) : [],
   }));
 }
 

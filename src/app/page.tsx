@@ -1,66 +1,65 @@
 import Link from "next/link";
+import { Camera, Eye, ListChecks, MapPin, ShieldCheck, Sparkles } from "lucide-react";
+import { getHomeFeed, type HomeFeed } from "@/server/services/home";
 import {
-  Camera,
-  ChartNoAxesColumn,
-  Eye,
-  MapPinned,
-  ShieldCheck,
-  Sparkles,
-} from "lucide-react";
+  CATEGORY_LABELS,
+  CATEGORY_TAG_CLASS,
+  HIGH_PRIORITY_THRESHOLD,
+  STATUS_LABELS,
+  type Category,
+} from "@/lib/constants";
+import { daysSince } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { BiggerTextToggle } from "@/components/layout/bigger-text-toggle";
+import { AnimatedCounter } from "@/components/common/animated-counter";
+import { HomeMap } from "@/components/maps/home-map";
 
-const FEATURES = [
-  {
-    icon: Camera,
-    title: "Photo-first reporting",
-    body: "Take a picture, add a short description and drop a pin. The form works on a phone in the street.",
-  },
-  {
-    icon: Sparkles,
-    title: "AI suggestion, clearly labelled",
-    body: "A vision model describes what is visible in the photo and suggests a category and severity. You and admins always see it as a suggestion, not a fact.",
-  },
-  {
-    icon: MapPinned,
-    title: "One live map",
-    body: "Every report appears on an interactive map, clustered by area, with filters for category and status.",
-  },
-  {
-    icon: ChartNoAxesColumn,
-    title: "Real statistics",
-    body: "Admins see counts, trends and civic hotspots built only from reports that really exist.",
-  },
-  {
-    icon: Eye,
-    title: "Duplicate aware",
-    body: "Similar nearby reports are flagged so effort is not wasted. Nothing is ever merged automatically.",
-  },
-  {
-    icon: ShieldCheck,
-    title: "Private by design",
-    body: "The public map shows issue details only. Your name and contact details are never exposed.",
-  },
+export const revalidate = 60;
+
+const TAGS: Array<{ label: string; className: string }> = [
+  { label: "Potholes", className: CATEGORY_TAG_CLASS.roads_potholes },
+  { label: "Garbage", className: CATEGORY_TAG_CLASS.garbage_sanitation },
+  { label: "Streetlights", className: CATEGORY_TAG_CLASS.streetlights },
+  { label: "Water", className: CATEGORY_TAG_CLASS.waterlogging_drainage },
+  { label: "Public infrastructure", className: CATEGORY_TAG_CLASS.public_infrastructure },
 ];
 
-const STEPS = [
-  { title: "Report", body: "Add a photo, a description and the exact spot." },
-  { title: "Review", body: "The AI suggests what it sees. Admins confirm the details." },
-  { title: "Track", body: "Follow the status from submitted to resolved." },
-];
+const EXAMPLE = {
+  category: "roads_potholes" as Category,
+  status: "under_review" as const,
+  reasons: ["High severity +40", "3 open reports nearby +15", "Recent +8"],
+};
 
-export default function LandingPage() {
+export default async function HomePage() {
+  let feed: HomeFeed | null = null;
+  try {
+    feed = await getHomeFeed();
+  } catch {
+    feed = null;
+  }
+
+  const counters = feed?.counters ?? { total: 0, resolved: 0, inProgress: 0, thisWeek: 0, open: 0 };
+  const top = feed?.topReport ?? null;
+  const urgent = top
+    ? top.priority_score >= HIGH_PRIORITY_THRESHOLD ||
+      top.severity === "high" ||
+      top.severity === "critical"
+    : false;
+  const daysOpen = top ? daysSince(top.created_at) : 0;
+
   return (
-    <div className="min-h-screen">
-      <header className="absolute inset-x-0 top-0 z-20">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5">
-          <Link href="/" className="flex items-center gap-2 font-heading text-lg font-bold text-[var(--navy)]">
-            <span className="grid h-9 w-9 place-items-center rounded-full bg-[var(--slate-ink)] text-white">
-              <Eye className="h-4 w-4" aria-hidden />
+    <div className="min-h-screen bg-[var(--page)]">
+      <header className="border-b border-[var(--border-strong)] bg-white">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <Link href="/" className="flex items-center gap-2 font-heading text-xl font-bold text-[var(--navy)]">
+            <span className="grid h-11 w-11 place-items-center rounded-full bg-[var(--navy)] text-white">
+              <Eye className="h-5 w-5" aria-hidden />
             </span>
             CivicLens
           </Link>
           <nav className="flex items-center gap-2" aria-label="Main">
-            <Button asChild variant="ghost" size="sm">
+            <BiggerTextToggle />
+            <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
               <Link href="/login">Sign in</Link>
             </Button>
             <Button asChild size="sm">
@@ -70,141 +69,212 @@ export default function LandingPage() {
         </div>
       </header>
 
-      <section className="hero-gradient relative overflow-hidden">
-        <div className="relative z-10 mx-auto flex min-h-[92vh] max-w-6xl flex-col justify-center px-5 pb-24 pt-32">
-          <div className="max-w-2xl">
-            <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/40 bg-white/20 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-[var(--navy)]">
-              Civic issue reporting · India
-            </p>
-            <h1 className="font-heading text-4xl font-bold leading-tight text-[var(--navy)] sm:text-5xl lg:text-6xl">
-              See your city clearly.
-            </h1>
-            <p className="mt-5 max-w-xl text-base leading-relaxed text-[var(--body-text)] sm:text-lg">
-              Photograph a pothole, a broken streetlight or a blocked drain. CivicLens records it,
-              lets an AI assistant describe what it sees, and gives admins a clear picture of what
-              needs attention first.
-            </p>
-
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Button asChild size="lg">
-                <Link href="/register">Report an issue</Link>
-              </Button>
-              <Button asChild size="lg" variant="onDark">
-                <Link href="/login">I already have an account</Link>
-              </Button>
-            </div>
-
-            <div className="glass-panel mt-10 max-w-xl rounded-[1.5rem] p-5 sm:p-6">
-              <h2 className="font-heading text-base font-semibold text-white">
-                An independent civic tool
-              </h2>
-              <p className="mt-2 text-sm leading-relaxed text-white/85">
-                CivicLens is an independent platform. Reports stay inside CivicLens and are reviewed
-                by its own admins. It is not connected to any municipal or government system.
+      <main>
+        <section className="hero-gradient">
+          <div className="mx-auto grid max-w-6xl gap-8 px-4 pb-12 pt-10 sm:px-6 lg:grid-cols-[1fr_1.05fr] lg:items-center lg:pb-16 lg:pt-14">
+            <div>
+              <p className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-xs font-bold uppercase tracking-[0.14em] text-[var(--navy)]">
+                <MapPin className="h-3.5 w-3.5" aria-hidden />
+                Civic issue reporting · India
               </p>
+              <h1 className="mt-4 font-heading text-4xl font-bold leading-[1.05] text-[var(--navy)] sm:text-5xl lg:text-6xl">
+                See it. Snap it.
+                <br />
+                Get it fixed.
+              </h1>
+              <p className="mt-4 max-w-xl text-lg leading-relaxed text-[var(--body-text)]">
+                A pothole, an overflowing bin, a dark street. Send a photo and a pin. Follow the
+                report until it is fixed.
+              </p>
+
+              <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+                <Button asChild variant="action" size="lg" className="w-full sm:w-auto">
+                  <Link href="/report">
+                    <Camera aria-hidden />
+                    Report a problem
+                  </Link>
+                </Button>
+                <Button asChild variant="outline" size="lg" className="w-full sm:w-auto">
+                  <Link href="/login">I already have an account</Link>
+                </Button>
+              </div>
+
+              <ul className="mt-6 flex flex-wrap gap-2" aria-label="Issue categories">
+                {TAGS.map((tag) => (
+                  <li
+                    key={tag.label}
+                    className={`rounded-full px-3 py-1.5 text-sm font-semibold ${tag.className}`}
+                  >
+                    {tag.label}
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="flex flex-col gap-3">
+              <HomeMap pins={feed?.pins ?? []} />
+              {top ? (
+                <div className="rounded-[20px] border border-[var(--border-strong)] bg-white p-5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`rounded-full px-3 py-1 text-xs font-semibold ${CATEGORY_TAG_CLASS[top.category]}`}
+                    >
+                      {CATEGORY_LABELS[top.category]}
+                    </span>
+                    {urgent ? (
+                      <span className="rounded-full bg-[var(--status-urgent)] px-3 py-1 text-xs font-bold text-white">
+                        Urgent
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-[var(--soft-fill)] px-3 py-1 text-xs font-semibold text-[var(--slate)]">
+                        Standard
+                      </span>
+                    )}
+                    <span className="text-xs font-semibold text-[var(--muted-text)]">
+                      {STATUS_LABELS[top.status]}
+                    </span>
+                  </div>
+                  <p className="mt-2 font-heading text-base font-bold text-[var(--navy)]">
+                    Highest priority open report
+                  </p>
+                  <ul className="mt-2 flex flex-wrap gap-1.5">
+                    {top.reasons.length > 0 ? (
+                      top.reasons.map((reason) => (
+                        <li
+                          key={reason.label}
+                          className="rounded-full bg-[var(--page)] px-2.5 py-1 text-xs font-medium text-[var(--body-text)]"
+                        >
+                          {reason.label}
+                        </li>
+                      ))
+                    ) : (
+                      <li className="text-xs text-[var(--muted-text)]">Being checked by an admin</li>
+                    )}
+                  </ul>
+                  <p className="mt-2 text-sm text-[var(--muted-text)]">
+                    Open for {daysOpen <= 0 ? "less than a day" : `${daysOpen} day${daysOpen === 1 ? "" : "s"}`}
+                    {top.supporters_count > 0
+                      ? ` · ${top.supporters_count} ${top.supporters_count === 1 ? "person says" : "people say"} me too`
+                      : ""}
+                  </p>
+                  <p className="mt-1 text-xs text-[var(--muted-text)]">
+                    Public summary only. No name, title, photo or exact address is shown.
+                  </p>
+                </div>
+              ) : (
+                <div className="rounded-[20px] border-2 border-dashed border-[var(--border-strong)] bg-white p-5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`rounded-full px-3 py-1 text-xs font-semibold ${CATEGORY_TAG_CLASS[EXAMPLE.category]}`}>
+                      {CATEGORY_LABELS[EXAMPLE.category]}
+                    </span>
+                    <span className="rounded-full bg-[var(--status-urgent)] px-3 py-1 text-xs font-bold text-white">
+                      Urgent
+                    </span>
+                    <span className="text-xs font-semibold text-[var(--muted-text)]">
+                      {STATUS_LABELS[EXAMPLE.status]}
+                    </span>
+                  </div>
+                  <p className="mt-2 font-heading text-base font-bold text-[var(--navy)]">
+                    Example (not a real report)
+                  </p>
+                  <ul className="mt-2 flex flex-wrap gap-1.5">
+                    {EXAMPLE.reasons.map((reason) => (
+                      <li
+                        key={reason}
+                        className="rounded-full bg-[var(--page)] px-2.5 py-1 text-xs font-medium text-[var(--body-text)]"
+                      >
+                        {reason}
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-2 text-sm text-[var(--muted-text)]">
+                    This card shows the layout. Real cards appear when open reports exist.
+                  </p>
+                </div>
+              )}
+              {!feed ? (
+                <p className="rounded-2xl border border-[#E9C98B] bg-[#FDF0D5] px-4 py-2 text-sm font-medium text-[var(--status-fixing)]">
+                  Live numbers are not available right now. Please try again in a minute.
+                </p>
+              ) : null}
             </div>
           </div>
+        </section>
 
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-0">
-            <svg
-              viewBox="0 0 1440 320"
-              aria-hidden="true"
-              className="h-[220px] w-full sm:h-[300px]"
-              preserveAspectRatio="none"
-            >
-              <path
-                d="M0 220 L170 120 L300 190 L430 90 L560 200 L700 140 L840 220 L980 150 L1120 210 L1260 130 L1440 200 L1440 320 L0 320 Z"
-                fill="#1F3450"
-                opacity="0.55"
-              />
-              <path
-                d="M0 260 L140 190 L280 245 L420 175 L560 250 L700 200 L840 265 L980 205 L1120 260 L1260 195 L1440 250 L1440 320 L0 320 Z"
-                fill="#1F3450"
-                opacity="0.85"
-              />
-              <path
-                d="M0 300 C240 260 480 290 720 275 C960 260 1200 295 1440 275 L1440 320 L0 320 Z"
-                fill="#CBD6E2"
-              />
-            </svg>
+        <section className="border-y border-[var(--border-strong)] bg-white" aria-label="Live numbers">
+          <div className="mx-auto grid max-w-6xl grid-cols-2 gap-4 px-4 py-8 sm:px-6 lg:grid-cols-4">
+            {[
+              { label: "Reports", value: counters.total },
+              { label: "Fixed", value: counters.resolved },
+              { label: "In progress", value: counters.inProgress },
+              { label: "This week", value: counters.thisWeek },
+            ].map((stat) => (
+              <div key={stat.label} className="rounded-[20px] bg-[var(--page)] px-4 py-5 text-center">
+                <p className="font-heading text-4xl font-bold text-[var(--navy)]">
+                  <AnimatedCounter value={stat.value} />
+                </p>
+                <p className="mt-1 text-sm font-semibold text-[var(--muted-text)]">{stat.label}</p>
+              </div>
+            ))}
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section className="bg-[var(--cloud)] px-5 py-16" id="problem">
-        <div className="mx-auto max-w-5xl">
-          <h2 className="font-heading text-2xl font-bold sm:text-3xl">The problem</h2>
-          <p className="mt-4 max-w-3xl text-base leading-relaxed text-[var(--body-text)]">
-            A broken footpath or an overflowing bin is easy to see and hard to track. Citizens do not
-            know where to send a photo, and the same issue gets reported again by the next person.
-            Without a record, nothing can be prioritised.
-          </p>
-        </div>
-      </section>
-
-      <section className="px-5 py-16">
-        <div className="mx-auto max-w-5xl">
-          <h2 className="font-heading text-2xl font-bold sm:text-3xl">The solution</h2>
-          <p className="mt-4 max-w-3xl text-base leading-relaxed text-[var(--body-text)]">
-            CivicLens keeps one clean record per report: a photo, a place, a category, a status and a
-            transparent priority score. An AI assistant suggests what it sees. An admin verifies it.
-            Numbered facts stay separate from guesses.
-          </p>
-        </div>
-      </section>
-
-      <section className="bg-[var(--cloud)] px-5 py-16" id="features">
-        <div className="mx-auto max-w-5xl">
-          <h2 className="font-heading text-2xl font-bold sm:text-3xl">Features</h2>
-          <ul className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {FEATURES.map((feature) => (
-              <li key={feature.title} className="rounded-[1.25rem] border border-[var(--pale-mist)] bg-white/70 p-5">
-                <feature.icon className="h-5 w-5 text-[var(--slate-blue)]" aria-hidden />
-                <h3 className="mt-3 font-heading text-base font-semibold">{feature.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-[var(--muted-text)]">{feature.body}</p>
+        <section className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+          <h2 className="font-heading text-2xl font-bold sm:text-3xl">Three steps</h2>
+          <ul className="mt-6 grid gap-4 sm:grid-cols-3">
+            {[
+              {
+                icon: Camera,
+                title: "Take a photo",
+                body: "One clear photo in daylight. The AI suggests a title, a description and a category. You check it.",
+              },
+              {
+                icon: MapPin,
+                title: "Show the place",
+                body: "Use your location or tap the map. Drag the pin to the exact spot and add a landmark.",
+              },
+              {
+                icon: ListChecks,
+                title: "Watch it get fixed",
+                body: "Follow Reported, Under review, Being fixed and Fixed. Add Me too if you see the same problem.",
+              },
+            ].map((step, index) => (
+              <li key={step.title} className="rounded-[20px] border border-[var(--border-strong)] bg-white p-5">
+                <span className="grid h-11 w-11 place-items-center rounded-full bg-[var(--soft-fill)] text-[var(--navy)]">
+                  <step.icon className="h-5 w-5" aria-hidden />
+                </span>
+                <p className="mt-3 text-xs font-bold uppercase tracking-wide text-[var(--muted-text)]">
+                  Step {index + 1}
+                </p>
+                <h3 className="mt-1 font-heading text-lg font-bold">{step.title}</h3>
+                <p className="mt-1 text-base text-[var(--muted-text)]">{step.body}</p>
               </li>
             ))}
           </ul>
-        </div>
-      </section>
 
-      <section className="px-5 py-16" id="how-it-works">
-        <div className="mx-auto max-w-5xl">
-          <h2 className="font-heading text-2xl font-bold sm:text-3xl">How it works</h2>
-          <ol className="mt-8 grid gap-5 sm:grid-cols-3">
-            {STEPS.map((step, index) => (
-              <li key={step.title} className="rounded-[1.25rem] border border-[var(--pale-mist)] bg-[var(--cloud)] p-5">
-                <span className="grid h-9 w-9 place-items-center rounded-full bg-[var(--slate-ink)] font-heading text-sm font-bold text-white">
-                  {index + 1}
-                </span>
-                <h3 className="mt-3 font-heading text-base font-semibold">{step.title}</h3>
-                <p className="mt-1 text-sm text-[var(--muted-text)]">{step.body}</p>
-              </li>
-            ))}
-          </ol>
-
-          <div className="mt-12 rounded-[1.5rem] bg-[var(--navy)] px-6 py-10 text-center sm:px-10">
-            <h2 className="font-heading text-2xl font-bold text-white sm:text-3xl">
-              Start with the street outside your door
-            </h2>
-            <p className="mx-auto mt-3 max-w-xl text-sm text-white/80">
-              Create a free account, report one issue and follow it through to resolution.
-            </p>
-            <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
-              <Button asChild size="lg" variant="onDark">
-                <Link href="/register">Create an account</Link>
-              </Button>
-              <Button asChild size="lg" variant="outline" className="border-white/50 text-white hover:bg-white/10">
-                <Link href="/login">Sign in</Link>
-              </Button>
+          <div className="mt-10 flex flex-col items-start gap-4 rounded-[20px] bg-[var(--navy)] p-6 text-white sm:flex-row sm:items-center sm:justify-between sm:p-8">
+            <div>
+              <h2 className="font-heading text-2xl font-bold text-white">Start outside your door</h2>
+              <p className="mt-1 max-w-xl text-base text-white/85">
+                CivicLens is independent. Reports stay here and are checked by its own admins.
+              </p>
             </div>
+            <Button asChild variant="onDark" size="lg">
+              <Link href="/register">
+                <Sparkles aria-hidden />
+                Create an account
+              </Link>
+            </Button>
           </div>
-        </div>
-      </section>
+        </section>
+      </main>
 
-      <footer className="border-t border-[var(--pale-mist)] bg-[var(--cloud)] px-5 py-8">
-        <div className="mx-auto flex max-w-5xl flex-col gap-2 text-sm text-[var(--muted-text)] sm:flex-row sm:items-center sm:justify-between">
-          <p>© {new Date().getFullYear()} CivicLens. An independent civic reporting project.</p>
+      <footer className="border-t border-[var(--border-strong)] bg-white">
+        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-8 text-sm text-[var(--muted-text)] sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <p className="flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4" aria-hidden />© {new Date().getFullYear()} CivicLens.
+            An independent civic reporting project.
+          </p>
           <p>Not affiliated with any municipal or government body.</p>
         </div>
       </footer>

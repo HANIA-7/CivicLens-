@@ -1,82 +1,312 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Camera, Crosshair, Loader2, MapPin } from "lucide-react";
-import { CATEGORIES, CATEGORY_LABELS, DEFAULT_MAP_CENTER, MAX_IMAGE_BYTES } from "@/lib/constants";
-import { resizeImage } from "@/lib/image";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Crosshair,
+  Loader2,
+  MapPin,
+  Sparkles,
+  TriangleAlert,
+} from "lucide-react";
+import {
+  CATEGORIES,
+  CATEGORY_DESCRIPTIONS,
+  CATEGORY_LABELS,
+  DEFAULT_MAP_CENTER,
+  type Category,
+} from "@/lib/constants";
 import { api, ApiClientError } from "@/services/api-client";
 import { complaintInputSchema } from "@/validators/complaint";
 import type { Complaint } from "@/types";
-import { formatDate } from "@/lib/utils";
+import { formatDate, formatRelative, cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { FieldError, Input, Label, Select, Textarea } from "@/components/ui/input";
+import { FieldError, Input, Label, Textarea } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/badge";
 import { MapView } from "@/components/maps/map-view";
+import { PhotoInput, type PhotoSelection } from "@/components/forms/photo-input";
+import { MeTooButton } from "@/components/complaints/me-too-button";
+import { reverseGeocode } from "@/lib/geocode";
 
-interface FieldErrors {
-  [key: string]: string | undefined;
+type Step = 1 | 2 | 3;
+
+interface PrefillResult {
+  title: string;
+  description: string;
+  category: Category;
+  confidence: number;
+  looksUnrelated: boolean;
 }
+
+interface SimilarReport {
+  id: string;
+  title: string;
+  category: Category;
+  status: string;
+  created_at: string;
+  distance_m: number;
+  supporters_count: number;
+  supported: boolean;
+}
+
+const DRAFT_KEY = "civiclens-report-draft";
+
+interface Draft {
+  step: Step;
+  title: string;
+  description: string;
+  category: Category;
+  address: string;
+  coords: { lng: number; lat: number } | null;
+}
+
+function readDraft(): Draft | null {
+  try {
+    const raw = window.sessionStorage.getItem(DRAFT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<Draft>;
+    if (typeof parsed.title !== "string") return null;
+    return {
+      step: parsed.step === 2 || parsed.step === 3 ? parsed.step : 1,
+      title: parsed.title.slice(0, 120),
+      description: (parsed.description ?? "").slice(0, 2000),
+      category: CATEGORIES.includes(parsed.category as Category)
+        ? (parsed.category as Category)
+        : "other",
+      address: (parsed.address ?? "").slice(0, 300),
+      coords:
+        parsed.coords &&
+        Number.isFinite(parsed.coords.lat) &&
+        Number.isFinite(parsed.coords.lng)
+          ? parsed.coords
+          : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+const STEPS: Array<{ step: Step; label: string }> = [
+  { step: 1, label: "Photo" },
+  { step: 2, label: "Details" },
+  { step: 3, label: "Place" },
+];
 
 export function ReportForm() {
   const router = useRouter();
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const [step, setStep] = useState<Step>(1);
+  const [photo, setPhoto] = useState<PhotoSelection | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [category, setCategory] = useState<string>("other");
+  const [category, setCategory] = useState<Category>("other");
   const [address, setAddress] = useState("");
   const [coords, setCoords] = useState<{ lng: number; lat: number } | null>(null);
-  const [photo, setPhoto] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string | undefined>>({});
   const [error, setError] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
+  const [geocoding, setGeocoding] = useState(false);
+  const [geocodeNote, setGeocodeNote] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState<Complaint | null>(null);
 
-  function handlePhoto(file: File | null) {
-    if (!file) return;
-    setError(null);
-    resizeImage(file)
-      .then((resized) => {
-        if (resized.size > MAX_IMAGE_BYTES) {
-          setError("The photo is still larger than 2 MB after resizing. Please choose another one.");
-          return;
-        }
-        setPhoto(resized);
-        setPreview(URL.createObjectURL(resized));
-      })
-      .catch((caught: unknown) => {
-        setError(caught instanceof Error ? caught.message : "Could not read that photo.");
+  const [aiStatus, setAiStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
+  const [aiMessage, setAiMessage] = useState<string | null>(null);
+  const [aiUnrelated, setAiUnrelated] = useState(false);
+
+  const [similar, setSimilar] = useState<SimilarReport[]>([]);
+  const [similarStatus, setSimilarStatus] = useState<"idle" | "loading" | "error">("idle");
+  const [similarError, setSimilarError] = useState<string | null>(null);
+
+  const touchedRef = useRef({ title: false, description: false, category: false });
+  const autoAddressRef = useRef(false);
+  const prefillControllerRef = useRef<AbortController | null>(null);
+  const prefillForRef = useRef<string | null>(null);
+  const idempotencyRef = useRef<string | null>(null);
+  const restoredRef = useRef(false);
+
+  // Restore the text draft once. The photo has to be chosen again after a reload.
+  useEffect(() => {
+    if (restoredRef.current) return;
+    restoredRef.current = true;
+    const draft = readDraft();
+    if (!draft) return;
+    const timer = window.setTimeout(() => {
+      setTitle(draft.title);
+      setDescription(draft.description);
+      setCategory(draft.category);
+      setAddress(draft.address);
+      setCoords(draft.coords);
+      setStep(draft.step);
+      touchedRef.current = {
+        title: draft.title.length > 0,
+        description: draft.description.length > 0,
+        category: draft.category !== "other",
+      };
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        window.sessionStorage.setItem(
+          DRAFT_KEY,
+          JSON.stringify({ step, title, description, category, address, coords } satisfies Draft),
+        );
+      } catch {
+        // A full or blocked storage must not break the form.
+      }
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [step, title, description, category, address, coords]);
+
+  const runPrefill = useCallback(async (selection: PhotoSelection) => {
+    if (prefillForRef.current === selection.previewUrl) return;
+    prefillForRef.current = selection.previewUrl;
+    prefillControllerRef.current?.abort();
+    const controller = new AbortController();
+    prefillControllerRef.current = controller;
+
+    setAiStatus("loading");
+    setAiMessage(null);
+    setAiUnrelated(false);
+
+    const formData = new FormData();
+    formData.append("photo", selection.file);
+
+    try {
+      const result = await api.request<PrefillResult>("/api/ai/prefill", {
+        method: "POST",
+        formData,
+        timeoutMs: 30_000,
+        signal: controller.signal,
       });
+      if (controller.signal.aborted) return;
+
+      if (!touchedRef.current.title) setTitle(result.title);
+      if (!touchedRef.current.description) setDescription(result.description);
+      if (!touchedRef.current.category) setCategory(result.category);
+
+      setAiUnrelated(result.looksUnrelated);
+      setAiMessage(
+        result.looksUnrelated
+          ? "The photo may not show a civic issue. Please check the details."
+          : "AI suggested these words from your photo. Please check and edit them.",
+      );
+      setAiStatus("done");
+    } catch (caught) {
+      if (controller.signal.aborted) return;
+      prefillForRef.current = null;
+      setAiStatus("error");
+      setAiMessage(
+        caught instanceof ApiClientError && caught.status === 429
+          ? caught.message
+          : "AI could not read this photo. Please type the details — submit still works.",
+      );
+    }
+  }, []);
+
+  const handlePhotoChange = useCallback(
+    (next: PhotoSelection | null) => {
+      setPhoto(next);
+      if (next) {
+        void runPrefill(next);
+        return;
+      }
+      prefillForRef.current = null;
+      setAiStatus("idle");
+      setAiMessage(null);
+      setAiUnrelated(false);
+    },
+    [runPrefill],
+  );
+
+  const nearbyCategory = category;
+  const nearbyLng = coords?.lng;
+  const nearbyLat = coords?.lat;
+
+  useEffect(() => {
+    if (step !== 3 || nearbyLng === undefined || nearbyLat === undefined) {
+      const reset = window.setTimeout(() => {
+        setSimilar([]);
+        setSimilarStatus("idle");
+      }, 0);
+      return () => window.clearTimeout(reset);
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setSimilarStatus("loading");
+      setSimilarError(null);
+      try {
+        const result = await api.get<SimilarReport[]>(
+          `/api/complaints/similar?latitude=${nearbyLat}&longitude=${nearbyLng}&category=${nearbyCategory}`,
+        );
+        if (!controller.signal.aborted) {
+          setSimilar(result);
+          setSimilarStatus("idle");
+        }
+      } catch (caught) {
+        if (controller.signal.aborted) return;
+        setSimilarStatus("error");
+        setSimilarError(
+          caught instanceof ApiClientError
+            ? caught.message
+            : "Could not check nearby reports. You can still submit.",
+        );
+      }
+    }, 300);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [step, nearbyLat, nearbyLng, nearbyCategory]);
+
+  function pickPosition(position: { lng: number; lat: number }) {
+    setCoords(position);
+    setGeocodeNote(null);
+    setGeocoding(true);
+    void reverseGeocode(position.lng, position.lat).then((result) => {
+      setGeocoding(false);
+      if (result.address) {
+        setAddress((current) => {
+          if (current.length > 0 && !autoAddressRef.current) return current;
+          autoAddressRef.current = true;
+          return result.address ?? current;
+        });
+        setGeocodeNote(null);
+      } else {
+        setGeocodeNote(result.error);
+      }
+    });
   }
 
   function useMyLocation() {
     setError(null);
     if (!("geolocation" in navigator)) {
-      setError("This browser cannot read your location. Choose the spot on the map instead.");
+      setError("This browser cannot read your location. Tap the map instead.");
       return;
     }
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        setCoords({ lng: position.coords.longitude, lat: position.coords.latitude });
         setLocating(false);
+        pickPosition({ lng: position.coords.longitude, lat: position.coords.latitude });
       },
       () => {
         setLocating(false);
-        setError("We could not get your location. Choose the spot on the map instead.");
+        setError("We could not get your location. Tap the map to place the pin.");
       },
       { enableHighAccuracy: true, timeout: 10_000 },
     );
   }
 
-  async function onSubmit(event: React.FormEvent) {
-    event.preventDefault();
-    setError(null);
-    setFieldErrors({});
-
+  function validateAll() {
     const parsed = complaintInputSchema.safeParse({
       title,
       description,
@@ -85,32 +315,76 @@ export function ReportForm() {
       longitude: coords?.lng,
       address_text: address.trim() || undefined,
     });
+    if (parsed.success) return parsed.data;
+    const errors: Record<string, string | undefined> = {};
+    for (const issue of parsed.error.issues) errors[issue.path.join(".")] = issue.message;
+    setFieldErrors(errors);
+    return null;
+  }
 
-    if (!parsed.success) {
-      const errors: FieldErrors = {};
-      for (const issue of parsed.error.issues) errors[issue.path.join(".")] = issue.message;
-      setFieldErrors(errors);
-      setError("Please fix the highlighted fields.");
+  function goNext() {
+    setError(null);
+    if (step === 1) {
+      if (!photo) {
+        setError("Add a photo before you continue.");
+        return;
+      }
+      setStep(2);
       return;
     }
+    if (step === 2) {
+      const parsed = complaintInputSchema
+        .pick({ title: true, description: true, category: true })
+        .safeParse({ title, description, category });
+      if (!parsed.success) {
+        const errors: Record<string, string | undefined> = {};
+        for (const issue of parsed.error.issues) errors[issue.path.join(".")] = issue.message;
+        setFieldErrors(errors);
+        setError("Please check the title and description.");
+        return;
+      }
+      setFieldErrors({});
+      setStep(3);
+    }
+  }
 
+  async function onSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    setError(null);
+    setFieldErrors({});
+
+    const parsed = validateAll();
+    if (!parsed) {
+      setError("Please check the highlighted fields.");
+      return;
+    }
     if (!photo) {
       setError("A photo is required.");
+      setStep(1);
       return;
     }
+    if (submitting) return;
 
+    if (!idempotencyRef.current) idempotencyRef.current = crypto.randomUUID();
     setSubmitting(true);
+
     try {
       const formData = new FormData();
-      formData.append("title", parsed.data.title);
-      formData.append("description", parsed.data.description);
-      formData.append("category", parsed.data.category);
-      formData.append("latitude", String(parsed.data.latitude));
-      formData.append("longitude", String(parsed.data.longitude));
-      if (parsed.data.address_text) formData.append("address_text", parsed.data.address_text);
-      formData.append("photo", photo);
+      formData.append("idempotency_key", idempotencyRef.current);
+      formData.append("title", parsed.title);
+      formData.append("description", parsed.description);
+      formData.append("category", parsed.category);
+      formData.append("latitude", String(parsed.latitude));
+      formData.append("longitude", String(parsed.longitude));
+      if (parsed.address_text) formData.append("address_text", parsed.address_text);
+      formData.append("photo", photo.file);
 
       const complaint = await api.upload<Complaint>("/api/complaints", formData);
+      try {
+        window.sessionStorage.removeItem(DRAFT_KEY);
+      } catch {
+        // Ignore blocked storage.
+      }
       setSuccess(complaint);
     } catch (caught) {
       setError(
@@ -125,89 +399,164 @@ export function ReportForm() {
 
   if (success) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Report saved</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <p className="text-sm text-[var(--body-text)]">
+      <div className="slide-up flex flex-col gap-5 rounded-[20px] border border-[var(--border-strong)] bg-white p-6">
+        <span className="grid h-14 w-14 place-items-center rounded-full bg-[#E3F4E9] text-[var(--status-fixed)]">
+          <Check className="h-7 w-7" aria-hidden />
+        </span>
+        <div>
+          <h2 className="font-heading text-2xl font-bold">Report saved</h2>
+          <p className="mt-1 text-base text-[var(--muted-text)]">
             “{success.title}” was saved on {formatDate(success.created_at)}.
           </p>
-          <p className="text-sm text-[var(--muted-text)]">
-            The AI check and the duplicate check start on the report page. You can also skip them.
-          </p>
-          <div className="flex flex-wrap gap-3">
-            <Button onClick={() => router.push(`/complaints/${success.id}`)}>Open the report</Button>
-            <Button variant="outline" onClick={() => router.push("/complaints")}>
-              My reports
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+        </div>
+        <p className="text-base text-[var(--muted-text)]">
+          The AI check and the nearby check run on the report page. You can also skip them.
+        </p>
+        <div className="flex flex-wrap gap-3">
+          <Button variant="action" onClick={() => router.push(`/complaints/${success.id}`)}>
+            Open the report
+          </Button>
+          <Button variant="outline" onClick={() => router.push("/complaints")}>
+            My reports
+          </Button>
+        </div>
+      </div>
     );
   }
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-5" noValidate>
-      <Card>
-        <CardHeader>
-          <CardTitle>Photo</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            capture="environment"
-            className="sr-only"
-            id="photo"
-            onChange={(event) => handlePhoto(event.target.files?.[0] ?? null)}
-          />
-          {preview ? (
-            <div className="flex flex-col gap-3">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={preview}
-                alt="Preview of the photo you selected"
-                className="max-h-72 w-full rounded-2xl object-cover"
-              />
-              <div className="flex gap-2">
-                <Button type="button" variant="outline" size="sm" onClick={() => fileInputRef.current?.click()}>
-                  Change photo
-                </Button>
-                <span className="self-center text-xs text-[var(--muted-text)]">
-                  {(photo!.size / 1024).toFixed(0)} KB
-                </span>
-              </div>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-[var(--slate-blue)]/50 bg-white px-4 py-10 text-sm text-[var(--slate-ink)] hover:bg-[var(--pale-mist)]/30"
-            >
-              <Camera className="h-6 w-6" aria-hidden />
-              Take a photo or choose a file
-              <span className="text-xs text-[var(--muted-text)]">JPEG, PNG or WebP. We shrink it before upload.</span>
-            </button>
-          )}
-        </CardContent>
-      </Card>
+      <ol className="flex items-center gap-2" aria-label="Report steps">
+        {STEPS.map((entry) => {
+          const active = entry.step === step;
+          const done = entry.step < step;
+          return (
+            <li key={entry.step} className="flex flex-1 items-center gap-2">
+              <span
+                className={cn(
+                  "grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 text-sm font-bold",
+                  active
+                    ? "border-[var(--navy)] bg-[var(--navy)] text-white"
+                    : done
+                      ? "border-[var(--status-fixed)] bg-[#E3F4E9] text-[var(--status-fixed)]"
+                      : "border-[var(--border-strong)] bg-white text-[var(--muted-text)]",
+                )}
+                aria-current={active ? "step" : undefined}
+              >
+                {done ? <Check className="h-4 w-4" aria-hidden /> : entry.step}
+              </span>
+              <span
+                className={cn(
+                  "text-sm font-semibold",
+                  active ? "text-[var(--navy)]" : "text-[var(--muted-text)]",
+                )}
+              >
+                {entry.label}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>What is the problem?</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
+      {error ? (
+        <p
+          role="alert"
+          className="rounded-2xl border border-[#E7B3AA] bg-[#FBE3DF] px-4 py-3 text-sm font-semibold text-[var(--status-urgent)]"
+        >
+          {error}
+        </p>
+      ) : null}
+
+      {step === 1 ? (
+        <section className="fade-in flex flex-col gap-4 rounded-[20px] border border-[var(--border-strong)] bg-white p-5 sm:p-6">
+          <PhotoInput
+            value={photo}
+            onChange={handlePhotoChange}
+            disabled={submitting}
+            title="Step 1 · Photo"
+          />
+
+          {photo ? (
+            <div className="rounded-2xl border border-[var(--border-strong)] bg-[var(--page)] p-4">
+              <p className="flex items-center gap-2 text-sm font-bold text-[var(--navy)]">
+                <Sparkles className="h-4 w-4" aria-hidden />
+                AI is reading your photo…
+              </p>
+              {aiStatus === "loading" ? (
+                <div className="mt-3 flex flex-col gap-2" aria-live="polite">
+                  <Skeleton className="h-4 w-3/4" />
+                  <Skeleton className="h-4 w-full" />
+                  <Skeleton className="h-4 w-2/3" />
+                </div>
+              ) : null}
+              {aiStatus !== "loading" && aiMessage ? (
+                <div className="mt-2 flex flex-col gap-1" aria-live="polite">
+                  <p
+                    className={cn(
+                      "text-sm",
+                      aiStatus === "error" || aiUnrelated
+                        ? "text-[var(--status-fixing)]"
+                        : "text-[var(--muted-text)]",
+                    )}
+                  >
+                    {aiMessage}
+                  </p>
+                  <button
+                    type="button"
+                    className="self-start text-sm font-semibold text-[var(--navy)] underline underline-offset-4"
+                    onClick={() => {
+                      prefillForRef.current = null;
+                      if (photo) void runPrefill(photo);
+                    }}
+                  >
+                    Try again
+                  </button>
+                </div>
+              ) : null}
+              {aiStatus === "idle" ? (
+                <p className="mt-2 text-sm text-[var(--muted-text)]">
+                  The assist fills the next step. You can change every word.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
+          <div className="flex justify-end">
+            <Button type="button" variant="action" onClick={goNext} disabled={!photo}>
+              Next: details
+              <ArrowRight aria-hidden />
+            </Button>
+          </div>
+        </section>
+      ) : null}
+
+      {step === 2 ? (
+        <section className="fade-in flex flex-col gap-4 rounded-[20px] border border-[var(--border-strong)] bg-white p-5 sm:p-6">
+          <h2 className="font-heading text-lg font-bold">Step 2 · Details</h2>
+
+          {aiMessage && aiStatus === "done" ? (
+            <p className="rounded-2xl border border-[var(--border-strong)] bg-[var(--page)] px-4 py-2 text-sm font-medium text-[var(--slate)]">
+              AI suggested. Please check and edit.
+            </p>
+          ) : null}
+
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="title">Title *</Label>
             <Input
               id="title"
               value={title}
               maxLength={120}
-              onChange={(event) => setTitle(event.target.value)}
+              onChange={(event) => {
+                touchedRef.current.title = true;
+                setTitle(event.target.value);
+              }}
               placeholder="Deep pothole near the school gate"
+              aria-describedby="title-help"
+              aria-invalid={Boolean(fieldErrors.title)}
             />
+            <p id="title-help" className="text-xs text-[var(--muted-text)]">
+              Short and clear, up to 120 characters.
+            </p>
             <FieldError>{fieldErrors.title}</FieldError>
           </div>
 
@@ -217,84 +566,182 @@ export function ReportForm() {
               id="description"
               value={description}
               maxLength={2000}
-              onChange={(event) => setDescription(event.target.value)}
+              onChange={(event) => {
+                touchedRef.current.description = true;
+                setDescription(event.target.value);
+              }}
               placeholder="What do you see? How long has it been there?"
+              aria-invalid={Boolean(fieldErrors.description)}
             />
             <FieldError>{fieldErrors.description}</FieldError>
           </div>
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="category">Category</Label>
-            <Select id="category" value={category} onChange={(event) => setCategory(event.target.value)}>
-              <option value="other">Not sure</option>
-              {CATEGORIES.filter((value) => value !== "other").map((value) => (
-                <option key={value} value={value}>
-                  {CATEGORY_LABELS[value]}
-                </option>
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-1 text-sm font-semibold text-[var(--slate)]">Category</legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {CATEGORIES.map((value) => (
+                <label
+                  key={value}
+                  className={cn(
+                    "flex min-h-14 cursor-pointer items-start gap-3 rounded-2xl border-2 px-3 py-2.5 transition-colors",
+                    category === value
+                      ? "border-[var(--navy)] bg-[var(--soft-fill)]"
+                      : "border-[var(--border-strong)] bg-white hover:border-[var(--slate)]",
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="category"
+                    value={value}
+                    checked={category === value}
+                    onChange={() => {
+                      touchedRef.current.category = true;
+                      setCategory(value);
+                    }}
+                    className="mt-1 h-4 w-4 accent-[var(--navy)]"
+                  />
+                  <span>
+                    <span className="block text-sm font-semibold text-[var(--navy)]">
+                      {CATEGORY_LABELS[value]}
+                    </span>
+                    <span className="block text-xs text-[var(--muted-text)]">
+                      {CATEGORY_DESCRIPTIONS[value]}
+                    </span>
+                  </span>
+                </label>
               ))}
-            </Select>
-            <p className="text-xs text-[var(--muted-text)]">
-              Not sure? Choose “Not sure” and the AI suggestion will help.
-            </p>
+            </div>
+          </fieldset>
+
+          <div className="flex flex-wrap justify-between gap-2">
+            <Button type="button" variant="outline" onClick={() => setStep(1)}>
+              <ArrowLeft aria-hidden />
+              Back
+            </Button>
+            <Button type="button" variant="action" onClick={goNext}>
+              Next: place
+              <ArrowRight aria-hidden />
+            </Button>
+          </div>
+        </section>
+      ) : null}
+
+      {step === 3 ? (
+        <section className="fade-in flex flex-col gap-4 rounded-[20px] border border-[var(--border-strong)] bg-white p-5 sm:p-6">
+          <h2 className="font-heading text-lg font-bold">Step 3 · Place</h2>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" variant="outline" onClick={useMyLocation} disabled={locating}>
+              {locating ? <Loader2 className="animate-spin" aria-hidden /> : <Crosshair aria-hidden />}
+              {locating ? "Finding you…" : "Use my current location"}
+            </Button>
+            <span className="flex items-center gap-1 text-sm text-[var(--muted-text)]">
+              <MapPin className="h-4 w-4" aria-hidden />
+              {coords
+                ? `${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}`
+                : "No place selected yet"}
+            </span>
           </div>
 
+          <MapView
+            items={[]}
+            pickMode
+            onPick={pickPosition}
+            markerPosition={coords}
+            focus={coords ? [coords.lng, coords.lat] : DEFAULT_MAP_CENTER}
+            className="h-[340px]"
+          />
+          <FieldError>{fieldErrors.latitude ?? fieldErrors.longitude}</FieldError>
+
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="address">Address or landmark (optional)</Label>
+            <Label htmlFor="address">Address or landmark</Label>
             <Input
               id="address"
               value={address}
               maxLength={300}
-              onChange={(event) => setAddress(event.target.value)}
+              onChange={(event) => {
+                autoAddressRef.current = false;
+                setAddress(event.target.value);
+              }}
               placeholder="Opposite the bus stop, 3rd cross"
             />
+            {geocoding ? (
+              <p className="flex items-center gap-2 text-xs text-[var(--muted-text)]">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                Looking up the address…
+              </p>
+            ) : null}
+            {geocodeNote ? (
+              <p className="flex items-start gap-2 text-xs text-[var(--status-fixing)]">
+                <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+                {geocodeNote}
+              </p>
+            ) : null}
           </div>
-        </CardContent>
-      </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Where is it?</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={useMyLocation} disabled={locating}>
-              {locating ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Crosshair className="h-4 w-4" aria-hidden />}
-              {locating ? "Finding you…" : "Use my current location"}
+          <div className="rounded-2xl border border-[var(--border-strong)] bg-[var(--page)] p-4">
+            <p className="font-heading text-base font-bold text-[var(--navy)]">
+              Similar reports nearby
+            </p>
+            {similarStatus === "loading" ? (
+              <p className="mt-2 flex items-center gap-2 text-sm text-[var(--muted-text)]">
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+                Checking within 150 m…
+              </p>
+            ) : null}
+            {similarStatus === "error" ? (
+              <p className="mt-2 text-sm text-[var(--status-fixing)]">{similarError}</p>
+            ) : null}
+            {similarStatus === "idle" && coords && similar.length === 0 ? (
+              <p className="mt-2 text-sm text-[var(--muted-text)]">
+                No similar open report nearby. Your report will be the first.
+              </p>
+            ) : null}
+            {similar.length > 0 ? (
+              <ul className="mt-3 flex flex-col gap-3">
+                {similar.map((item) => (
+                  <li key={item.id} className="rounded-2xl border border-[var(--border-strong)] bg-white p-3">
+                    <p className="text-sm font-semibold text-[var(--navy)]">{item.title}</p>
+                    <p className="text-xs text-[var(--muted-text)]">
+                      {CATEGORY_LABELS[item.category]} · {Math.round(item.distance_m)} m away ·{" "}
+                      {formatRelative(item.created_at)}
+                    </p>
+                    <div className="mt-2">
+                      <MeTooButton
+                        complaintId={item.id}
+                        initialCount={item.supporters_count}
+                        initialSupported={item.supported}
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <p className="mt-3 text-xs text-[var(--muted-text)]">
+              If one of these is the same problem, add Me too instead. You can still send a new
+              report.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap justify-between gap-2">
+            <Button type="button" variant="outline" onClick={() => setStep(2)}>
+              <ArrowLeft aria-hidden />
+              Back
             </Button>
-            <span className="flex items-center gap-1 text-xs text-[var(--muted-text)]">
-              <MapPin className="h-3.5 w-3.5" aria-hidden />
-              {coords
-                ? `${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}`
-                : "No location selected yet"}
-            </span>
+            <Button type="submit" variant="action" size="lg" disabled={submitting}>
+              {submitting ? <Loader2 className="animate-spin" aria-hidden /> : null}
+              {submitting
+                ? "Saving report…"
+                : similar.length > 0
+                  ? "Submit as a new report anyway"
+                  : "Submit report"}
+            </Button>
           </div>
-          <MapView
-            items={[]}
-            pickMode
-            onPick={(position) => setCoords(position)}
-            markerPosition={coords}
-            focus={coords ? [coords.lng, coords.lat] : DEFAULT_MAP_CENTER}
-            className="h-[320px]"
-          />
-          <FieldError>{fieldErrors.latitude ?? fieldErrors.longitude}</FieldError>
-        </CardContent>
-      </Card>
-
-      {error ? (
-        <p role="alert" className="rounded-2xl border border-[var(--critical)]/30 bg-[var(--critical)]/5 px-4 py-3 text-sm font-medium text-[var(--critical)]">
-          {error}
-        </p>
+          <p className="text-xs text-[var(--muted-text)]">
+            Your report stays in CivicLens. It is not sent to any government office.
+          </p>
+        </section>
       ) : null}
-
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" size="lg" disabled={submitting}>
-          {submitting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-          {submitting ? "Saving report…" : "Submit report"}
-        </Button>
-        <p className="text-xs text-[var(--muted-text)]">
-          Your report stays in CivicLens. It is not sent to any government office.
-        </p>
-      </div>
     </form>
   );
 }

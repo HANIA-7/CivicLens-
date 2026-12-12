@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import type { User } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "./supabase-server";
 import { getSupabaseAdmin } from "./supabase-admin";
@@ -20,13 +21,17 @@ interface ProfileRow {
   role: Role | null;
 }
 
-/** Verifies the session on the server and loads the role from the profiles table. */
-export async function getSessionUser(): Promise<SessionUser | null> {
+/**
+ * Verifies the session on the server and loads the role from the profiles
+ * table. Wrapped in cache() so a layout and its page share one lookup per
+ * request. Mutations still call requireUser/requireAdmin directly.
+ */
+export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) return null;
   return loadProfile(data.user);
-}
+});
 
 async function loadProfile(user: User): Promise<SessionUser> {
   const admin = getSupabaseAdmin();

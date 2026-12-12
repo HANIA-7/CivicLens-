@@ -48,22 +48,8 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  if (isAdminRoute) {
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", user.id)
-      .maybeSingle<{ role: string }>();
-
-    if (profile?.role !== "admin") {
-      const denied = request.nextUrl.clone();
-      denied.pathname = "/dashboard";
-      denied.search = "";
-      denied.searchParams.set("denied", "admin");
-      return NextResponse.redirect(denied);
-    }
-  }
-
+  // Only the session is checked here. The role comes from the database in the
+  // admin layout and in every admin route handler.
   return response;
 }
 

@@ -69,7 +69,11 @@ export async function POST(request: Request) {
     const bytes = new Uint8Array(await photo.arrayBuffer());
     const detected = validateImageFile({ size: bytes.byteLength, bytes });
 
-    const complaintId = crypto.randomUUID();
+    // The client sends one key per submission attempt. A repeat click returns
+    // the report that already exists instead of creating a second one.
+    const keyRaw = String(formData.get("idempotency_key") ?? "");
+    const keyValid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(keyRaw);
+    const complaintId = keyValid ? keyRaw : crypto.randomUUID();
     uploadedPath = buildImagePath(user.id, complaintId, detected.extension);
 
     await uploadComplaintImage({
@@ -88,6 +92,12 @@ export async function POST(request: Request) {
       addressText: parsed.address_text,
       imagePath: uploadedPath,
     });
+
+    if (complaint.id !== complaintId) {
+      // The same request was already saved: drop the second upload.
+      await deleteComplaintImage(uploadedPath);
+    }
+    uploadedPath = null;
 
     return created({ ...complaint, image_url: null });
   } catch (error) {

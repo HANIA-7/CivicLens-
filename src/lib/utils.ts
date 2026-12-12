@@ -31,6 +31,13 @@ export function formatRelative(value: string | Date) {
   return formatDate(date);
 }
 
+/** Whole days since a date. Returns 0 for an unreadable date. */
+export function daysSince(value: string): number {
+  const parsed = Date.parse(value);
+  if (Number.isNaN(parsed)) return 0;
+  return Math.max(0, Math.floor((Date.now() - parsed) / 86_400_000));
+}
+
 export function titleCase(value: string) {
   return value
     .split(/[_\s-]+/)

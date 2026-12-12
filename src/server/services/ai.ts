@@ -1,5 +1,5 @@
 import "server-only";
-import { GoogleGenAI, Type } from "@google/genai";
+import { Type } from "@google/genai";
 import {
   AI_RATE_LIMIT_PER_COMPLAINT_SECONDS,
   AI_RATE_LIMIT_PER_USER_HOUR,
@@ -7,20 +7,16 @@ import {
   SEVERITY_LABELS,
 } from "@/lib/constants";
 import type { AiAnalysis } from "@/types";
-import { parseAnalysisResponse, isRetryableAiError } from "./ai-parse";
-import { env, requireEnv } from "@/lib/env";
+import { parseAnalysisResponse } from "./ai-parse";
+import { AI_MODEL_FALLBACK, generateJson } from "./gemini";
+import { env } from "@/lib/env";
 import { getSupabaseAdmin } from "../supabase-admin";
 import { AppError, rateLimited, serviceUnavailable } from "../errors";
 import { logger, sanitiseErrorMessage } from "../logger";
 import { assertViewable } from "./complaint";
 import { downloadComplaintImage } from "./storage";
-import { nearbyComplaints } from "./geospatial";
-import { computePriority } from "./priority";
+import { recalculatePriority } from "./priority-refresh";
 import type { Category, SessionUserLike } from "./types";
-
-const TOTAL_BUDGET_MS = 25_000;
-const ATTEMPT_TIMEOUT_MS = 20_000;
-export const AI_MODEL_FALLBACK = "gemini-flash-latest";
 
 const SYSTEM_INSTRUCTION = `You are an assistant that inspects photos of civic infrastructure problems in Indian cities.
 
@@ -82,105 +78,6 @@ const responseSchema = {
 
 export { parseAnalysisResponse };
 
-async function generateOnce(params: {
-  apiKey: string;
-  model: string;
-  imageBytes: Uint8Array;
-  mimeType: string;
-  prompt: string;
-  abortTimeoutMs: number;
-}) {
-  const client = new GoogleGenAI({ apiKey: params.apiKey });
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), params.abortTimeoutMs);
-
-  try {
-    const response = await client.models.generateContent({
-      model: params.model,
-      contents: [
-        {
-          role: "user",
-          parts: [
-            { inlineData: { mimeType: params.mimeType, data: toBase64(params.imageBytes) } },
-            { text: params.prompt },
-          ],
-        },
-      ],
-      config: {
-        systemInstruction: SYSTEM_INSTRUCTION,
-        responseMimeType: "application/json",
-        responseSchema,
-        temperature: 0.2,
-        abortSignal: controller.signal,
-      },
-    });
-
-    const text = response.text;
-    if (!text) throw new AppError("INTERNAL_ERROR", "AI returned an empty response");
-    return text;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-function toBase64(bytes: Uint8Array): string {
-  let binary = "";
-  const chunk = 0x8000;
-  for (let index = 0; index < bytes.length; index += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(index, index + chunk));
-  }
-  return btoa(binary);
-}
-
-async function generateWithBudget(params: {
-  imageBytes: Uint8Array;
-  mimeType: string;
-  prompt: string;
-}): Promise<string> {
-  const apiKey = requireEnv("geminiApiKey");
-  const models = [env.geminiModel ?? AI_MODEL_FALLBACK, AI_MODEL_FALLBACK].filter(
-    (model, index, list) => model && list.indexOf(model) === index,
-  );
-
-  const deadline = Date.now() + TOTAL_BUDGET_MS;
-  let lastError: unknown = null;
-
-  for (const model of models) {
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      const remaining = deadline - Date.now();
-      if (remaining < 2_000) break;
-
-      try {
-        return await generateOnce({
-          apiKey,
-          model,
-          imageBytes: params.imageBytes,
-          mimeType: params.mimeType,
-          prompt: params.prompt,
-          abortTimeoutMs: Math.min(ATTEMPT_TIMEOUT_MS, remaining),
-        });
-      } catch (error) {
-        lastError = error;
-        logger.warn("Gemini attempt failed", {
-          model,
-          attempt,
-          message: sanitiseErrorMessage(error),
-        });
-        const modelMissing = /not found|not supported|404|invalid model/i.test(
-          sanitiseErrorMessage(error),
-        );
-        if (modelMissing) break; // try the next model name
-        if (!isRetryableAiError(error)) break;
-        if (Date.now() + 2_000 >= deadline) break;
-      }
-    }
-  }
-
-  throw serviceUnavailable("AI analysis unavailable. Please try again.", {
-    reason: sanitiseErrorMessage(lastError),
-  });
-}
-
 function mimeFromPath(path: string): string {
   if (path.endsWith(".png")) return "image/png";
   if (path.endsWith(".webp")) return "image/webp";
@@ -217,6 +114,30 @@ async function enforceRateLimits(complaintId: string, userId: string) {
 
   if (!countError && typeof countData === "number" && countData >= AI_RATE_LIMIT_PER_USER_HOUR) {
     throw rateLimited("AI analysis limit reached for this hour. Please try again later.");
+  }
+}
+
+/** Usage rows power the database-based rate limits. Never throws. */
+export async function logAiRequest(params: {
+  userId: string;
+  kind: "prefill" | "analysis" | "resolution_check";
+  complaintId?: string | null;
+  status: "ok" | "failed" | "rate_limited";
+  latencyMs?: number;
+  model?: string | null;
+}) {
+  try {
+    const admin = getSupabaseAdmin();
+    await admin.from("ai_requests").insert({
+      user_id: params.userId,
+      kind: params.kind,
+      complaint_id: params.complaintId ?? null,
+      status: params.status,
+      latency_ms: params.latencyMs ?? null,
+      model: params.model ?? null,
+    });
+  } catch (error) {
+    logger.warn("Could not log the AI request", { message: sanitiseErrorMessage(error) });
   }
 }
 
@@ -271,12 +192,13 @@ export async function analyzeComplaint(params: {
       "Return the JSON described by the schema.",
     ].join("\n");
 
-    const raw = await generateWithBudget({
-      imageBytes,
-      mimeType: mimeFromPath(row.image_path),
+    const generated = await generateJson({
+      images: [{ bytes: imageBytes, mimeType: mimeFromPath(row.image_path) }],
       prompt,
+      systemInstruction: SYSTEM_INSTRUCTION,
+      responseSchema,
     });
-    const result = parseAnalysisResponse(raw);
+    const result = parseAnalysisResponse(generated.text);
 
     const { data: completed, error: updateError } = await admin
       .from("ai_analyses")
@@ -289,7 +211,7 @@ export async function analyzeComplaint(params: {
         severity_reason: result.severity_reason,
         confidence_score: result.confidence_score,
         verify_notes: result.verify_notes,
-        ai_model: env.geminiModel ?? AI_MODEL_FALLBACK,
+        ai_model: generated.model ?? env.geminiModel ?? AI_MODEL_FALLBACK,
         analysis_status: "completed",
         error_message: null,
       })
@@ -304,35 +226,27 @@ export async function analyzeComplaint(params: {
     // Severity: only fill when an admin has not verified it.
     let severityUpdated = false;
     if (row.severity_source !== "admin_verified") {
-      const nearby = await nearbyComplaints({
-        latitude: 0,
-        longitude: 0,
-        radius: 1,
-        category: row.category,
-      }).catch(() => []);
-      void nearby;
-
-      const priority = computePriority({
-        severity: result.suggested_severity,
-        nearbySimilarReports: 0,
-        createdAt: row.created_at,
-        category: row.category,
-      });
-
       const { error: severityError } = await admin
         .from("complaints")
         .update({
           severity: result.suggested_severity,
           severity_source: "ai_suggested",
-          priority_score: priority.total,
-          priority_breakdown: priority,
-          priority_source: "system",
         })
         .eq("id", complaintId)
         .neq("severity_source", "admin_verified");
 
       severityUpdated = !severityError;
+      if (severityUpdated) await recalculatePriority(complaintId);
     }
+
+    await logAiRequest({
+      userId: viewer.id,
+      kind: "analysis",
+      complaintId,
+      status: "ok",
+      latencyMs: generated.latencyMs,
+      model: generated.model,
+    });
 
     return { analysis: completed as unknown as AiAnalysis, severityUpdated };
   } catch (error) {
@@ -342,6 +256,13 @@ export async function analyzeComplaint(params: {
       .update({ analysis_status: "failed", error_message: message })
       .eq("id", analysisId);
     logger.error("AI analysis failed", { message });
+    await logAiRequest({
+      userId: viewer.id,
+      kind: "analysis",
+      complaintId,
+      status: "failed",
+      model: env.geminiModel ?? null,
+    });
 
     if (error instanceof AppError) throw error;
     throw serviceUnavailable("AI analysis unavailable. Please try again.");

@@ -9,8 +9,12 @@ describe("status transitions", () => {
     expect(canTransition("submitted", "under_review")).toBe(true);
   });
 
-  it("blocks submitted straight to resolved", () => {
-    expect(canTransition("submitted", "resolved")).toBe(false);
+  it("allows an admin-confirmed resolution straight from submitted", () => {
+    expect(canTransition("submitted", "resolved")).toBe(true);
+  });
+
+  it("blocks a rejected report from being resolved directly", () => {
+    expect(canTransition("rejected", "resolved")).toBe(false);
   });
 
   it("allows resolved back to in_progress", () => {

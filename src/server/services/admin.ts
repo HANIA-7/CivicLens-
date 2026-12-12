@@ -6,6 +6,7 @@ import { AppError, conflict, notFound } from "../errors";
 import { logger } from "../logger";
 import { assertStatusTransition } from "./complaint";
 import { computePriority } from "./priority";
+import { recalculatePriorityWithNeighbours } from "./priority-refresh";
 
 export async function listAllComplaints(params: {
   filters: ComplaintFilters;
@@ -35,11 +36,18 @@ export async function changeStatus(params: {
 
   assertStatusTransition(row.status, params.status);
 
+  // Resolving from the normal form is allowed, but the history must say that
+  // no after-photo evidence was used.
+  const remarks =
+    params.status === "resolved" && !params.remarks?.trim()
+      ? "Marked fixed from the status form. No after-photo evidence was recorded."
+      : (params.remarks ?? null);
+
   const { data, error: rpcError } = await admin.rpc("change_complaint_status", {
     p_complaint_id: params.complaintId,
     p_new_status: params.status,
     p_changed_by: params.admin.id,
-    p_remarks: params.remarks ?? null,
+    p_remarks: remarks,
   });
 
   if (rpcError) {
@@ -51,6 +59,9 @@ export async function changeStatus(params: {
 
   const updated = Array.isArray(data) ? data[0] : data;
   if (!updated) throw new AppError("INTERNAL_ERROR", "Status change did not return a report");
+
+  // Resolving one report changes the nearby count of the others.
+  await recalculatePriorityWithNeighbours(params.complaintId);
   return updated as Complaint;
 }
 
