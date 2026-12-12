@@ -527,7 +527,7 @@ as $$
       when 'critical' then 4 when 'high' then 3 when 'medium' then 2 when 'low' then 1 else 0 end desc))[1] as max_severity,
     avg(case p.severity
       when 'critical' then 4 when 'high' then 3 when 'medium' then 2 when 'low' then 1 else 0 end)::double precision as avg_severity_rank,
-    jsonb_object_agg(p.category, p.category_count) as category_counts
+    jsonb_object_agg(p.category, counts.category_count) as category_counts
   from projected p
   join lateral (
     select count(*) as category_count

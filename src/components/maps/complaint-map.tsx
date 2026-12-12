@@ -5,6 +5,7 @@ import {
   Map as MapLibreMap,
   NavigationControl,
   AttributionControl,
+  setWorkerUrl,
   type GeoJSONSource,
 } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -12,7 +13,12 @@ import { CATEGORY_COLOR, DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM } from "@/lib/cons
 import { STATUS_LABELS } from "@/lib/constants";
 import type { Hotspot, PublicComplaint } from "@/types";
 import { cn } from "@/lib/utils";
-
+setWorkerUrl(
+  new URL(
+    "maplibre-gl/dist/maplibre-gl-worker.mjs",
+    import.meta.url,
+  ).toString(),
+);
 const SOURCE_ID = "civiclens-complaints";
 
 export interface ComplaintMapProps {
