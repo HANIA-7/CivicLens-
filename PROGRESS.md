@@ -71,6 +71,19 @@ Migrations 0002 and 0003 had been applied by hand and were not in the tracking t
   model fallbacks.
 - `tsc`, `eslint`, `vitest` (105 tests in 13 files) and `next build` are green.
 
+## Live blocker (outside the repository)
+
+The Vercel Production environment has the wrong Supabase URL. `/api/health` on the live site reports
+`supabaseHost: civiclens-topaz-three.vercel.app` and `NEXT_PUBLIC_SITE_URL: false`, so every
+Supabase call made by the deployment goes back to the deployment itself (login posts to
+`/auth/v1/token` and gets the 404 page), and `/api/home` and `/api/map/complaints` return 500. The
+same build and the same database work locally in a production server, so the code is fine; the two
+Vercel values are not. I cannot change Vercel settings from here (the CLI is logged out and I must
+not read `.env.local`). Set `NEXT_PUBLIC_SUPABASE_URL` to the Supabase project URL and
+`NEXT_PUBLIC_SITE_URL` to `https://civiclens-topaz-three.vercel.app`, then redeploy: `/api/health`
+must say `status: ok`, `database: ok` with the project host. The health check now fails loudly instead
+of reporting `ok` in this state (commit `e6d534d`).
+
 ## Untested or not verified
 
 - Hotspot popup clicks could not be reproduced reliably in headless Chromium (canvas cluster hit
@@ -79,6 +92,10 @@ Migrations 0002 and 0003 had been applied by hand and were not in the tracking t
 - The admin "Not resolved" after-photo path was not clicked in a browser; the notification and history
   code is unit-reviewed only.
 - Email confirmation and real confirmation emails are still off (project setting); nothing to test.
+- The live Vercel site could not be exercised as a signed-in user because of the Supabase URL value
+  described above. Live checks were limited to `/api/health`, `/`, `/login` and the failing API
+  responses that proved the misconfiguration. Everything below this line was tested on the local
+  production server, which uses the same Supabase project and data.
 - Gemini free-tier quota for the configured model was exhausted (429). One fallback call worked; a
   second live call in the same hour hit our own 10/hour prefill limit, which is the intended limit.
 
