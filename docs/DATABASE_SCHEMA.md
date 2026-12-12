@@ -72,3 +72,44 @@ All functions are `security definer` with `set search_path = public`, and `EXECU
 - Profiles: select own or admin; update `full_name` and `avatar_url` only (column grants).
 - Storage: signed URLs only; the bucket is private and objects are readable by the owner folder or
   an admin.
+
+## Migration 0002 — server grants
+
+`GRANT USAGE ON SCHEMA public`, `EXECUTE` on all functions, `SELECT/INSERT/UPDATE/DELETE` on all
+tables and `USAGE/SELECT` on all sequences to `service_role`, plus `ALTER DEFAULT PRIVILEGES` for
+functions, tables and sequences so a fresh database works. `anon` loses direct write rights.
+
+## Migration 0003 — supports, after-photo checks and usage
+
+| Object | Details |
+| --- | --- |
+| `complaints.supporters_count` | integer, default 0, kept by a trigger on `complaint_supports`. |
+| `complaints.severity_rank` | smallint 0–4, set by a trigger from `severity`; used to sort the priority queue. |
+| `complaint_supports` | `id`, `complaint_id` (cascade), `user_id` (cascade), `created_at`, unique `(complaint_id, user_id)`. |
+| `resolution_checks` | `id`, `complaint_id` (cascade), `after_image_path`, `uploaded_by`, `same_location`, `assessment`, `reason`, `confidence`, `ai_model`, `ai_status`, `error_message`, `admin_decision`, `admin_note`, `decided_by`, `decided_at`, `created_at`. |
+| `ai_requests` | `id`, `user_id`, `kind` (`prefill`, `analysis`, `resolution_check`, `similar`), `complaint_id`, `status` (`ok`, `failed`, `rate_limited`), `latency_ms`, `model`, `created_at`. Database-based rate limits and usage. |
+
+Indexes: `complaints(priority_score desc, severity_rank desc, created_at desc)`, a partial index on
+open reports by category, `complaints(user_id, status)`, and one index per new table's lookup
+columns.
+
+RLS is on for all three new tables. Citizens select only their own support rows, checks on their own
+reports and their own usage rows; admins select all. No direct writes for `anon` or `authenticated`;
+the server (secret key) writes after its own checks.
+
+## Migration 0003 — functions
+
+| Function | Purpose |
+| --- | --- |
+| `nearby_open_count(complaint_id)` | count of open reports of the same category within 150 m, excluding itself. |
+| `nearby_open_ids(complaint_id)` | ids of those reports, so their priority is refreshed too. |
+| `public_complaint_stats()` | public counters: total (not rejected), resolved, in progress, this week, open. |
+| `complaint_stats(days)` | JSON with total, by status, by category, by severity, daily trend, last N days, resolved in N days, high priority, average priority. |
+| `civic_hotspots(min_reports, radius_m, days)` | updated to also return `complaint_ids uuid[]`; the `counts.category_count` fix is unchanged. |
+| `sync_supporters_count()` | trigger that keeps `supporters_count` correct. |
+
+All keep `search_path = public, extensions, pg_temp` where they use PostGIS, are `security definer`,
+and `EXECUTE` is revoked from `public`, `anon` and `authenticated` and granted to `service_role`.
+Priority scoring itself stays in TypeScript (`src/server/services/priority.ts`), so there is one
+source of truth. `npm run recalc:priority` refreshes every system-scored report and never touches
+`priority_source = 'admin'`.

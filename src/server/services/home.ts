@@ -107,9 +107,16 @@ export async function getHomeFeed(): Promise<HomeFeed> {
       .maybeSingle(),
   ]);
 
+  let counters: HomeCounters;
   if (statsResult.error) {
-    logger.error("public_complaint_stats failed", { message: statsResult.error.message });
-    throw new AppError("INTERNAL_ERROR", "Could not load the public counters");
+    // Migration 0003 adds the stats function. Before it is applied, count with
+    // small aggregate queries so the public page still shows real numbers.
+    logger.warn("public_complaint_stats failed, using count queries", {
+      message: statsResult.error.message,
+    });
+    counters = await countersFromCountQueries();
+  } else {
+    counters = parseHomeCounters(statsResult.data);
   }
   if (pinsResult.error) {
     logger.error("home pins failed", { message: pinsResult.error.message });
@@ -118,7 +125,21 @@ export async function getHomeFeed(): Promise<HomeFeed> {
 
   const pins = ((pinsResult.data ?? []) as Array<Record<string, unknown>>).map(toHomePin);
 
-  const topRow = topResult.data as Record<string, unknown> | null;
+  let topData = topResult.data as Record<string, unknown> | null;
+  if (topResult.error?.code === "42703") {
+    // Before migration 0003 there is no supporters_count column.
+    const retry = await admin
+      .from("complaints")
+      .select("category, status, severity, priority_score, created_at, priority_breakdown")
+      .in("status", ["submitted", "under_review", "in_progress"])
+      .order("priority_score", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    topData = retry.data as Record<string, unknown> | null;
+  }
+
+  const topRow = topData;
   const topReport: HomeTopReport | null = topRow
     ? {
         category: topRow.category as Category,
@@ -133,5 +154,35 @@ export async function getHomeFeed(): Promise<HomeFeed> {
       }
     : null;
 
-  return { counters: parseHomeCounters(statsResult.data), pins, topReport };
+  return { counters, pins, topReport };
+}
+
+async function countersFromCountQueries(): Promise<HomeCounters> {
+  const admin = getSupabaseAdmin();
+  const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString();
+  const [total, resolved, inProgress, thisWeek, open] = await Promise.all([
+    admin.from("complaints").select("id", { count: "exact", head: true }).neq("status", "rejected"),
+    admin.from("complaints").select("id", { count: "exact", head: true }).eq("status", "resolved"),
+    admin
+      .from("complaints")
+      .select("id", { count: "exact", head: true })
+      .in("status", ["under_review", "in_progress"]),
+    admin
+      .from("complaints")
+      .select("id", { count: "exact", head: true })
+      .neq("status", "rejected")
+      .gte("created_at", weekAgo),
+    admin
+      .from("complaints")
+      .select("id", { count: "exact", head: true })
+      .in("status", ["submitted", "under_review", "in_progress"]),
+  ]);
+
+  return {
+    total: total.count ?? 0,
+    resolved: resolved.count ?? 0,
+    inProgress: inProgress.count ?? 0,
+    thisWeek: thisWeek.count ?? 0,
+    open: open.count ?? 0,
+  };
 }

@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "migrate": "node scripts/migrate.mjs"
+    "migrate": "node scripts/migrate.mjs",
+    "check:db": "node scripts/check-db.mjs",
+    "recalc:priority": "node scripts/recalculate-priority.mjs"
   },
   "dependencies": {
     "@google/genai": "latest",
@@ -45,6 +47,7 @@
     "eslint": "latest",
     "eslint-config-next": "latest",
     "pg": "latest",
+    "playwright": "^1.66.0",
     "postcss": "latest",
     "tailwindcss": "latest",
     "typescript": "latest",

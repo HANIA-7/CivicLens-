@@ -2,53 +2,73 @@
 
 Only what I could not do for you.
 
-## 1. Apply the database migration (required)
+## 1. Paste the new SQL (required for the new features)
 
-`DATABASE_URL` is not set in `.env.local`, so `scripts/migrate.mjs` could not run. Two options:
+The `DATABASE_URL` in `.env.local` is present but its password is rejected
+(`password authentication failed for user "postgres"`), so `npm run migrate` cannot run from here.
+`scripts/check-db.mjs` confirms that the project still has the old schema.
 
-- Option A (recommended): add the transaction-pooler `DATABASE_URL` to `.env.local`, then run
-  `npm run migrate`. The script skips files already applied.
-- Option B: open `supabase/all_migrations.sql` and run it once in the Supabase SQL Editor. It
-  creates the extensions, tables, triggers, RLS policies, SQL functions and the private
-  `complaint-images` bucket.
+Do this once:
 
-Then check that these tables exist: `profiles`, `complaints`, `ai_analyses`, `complaint_history`,
-`notifications`, `duplicate_matches`.
+1. Open the Supabase project → **SQL Editor** → **New query**.
+2. Open `supabase/all_migrations.sql` in this repository, copy all of it, paste it, and **Run**.
+   Every statement is additive or `create or replace`; existing reports are kept.
+3. Run `npm run check:db` and confirm it prints `Database is ready.`
 
-Status when I finished: the Supabase project answered `PGRST205` (table `public.profiles` not found),
-so the migration is not applied yet. Registration and reporting will not work until it is.
+What this adds: service_role grants and default privileges, `complaint_supports`,
+`resolution_checks`, `ai_requests`, `complaints.supporters_count`, `complaints.severity_rank`,
+indexes, RLS policies, and the functions `nearby_open_count`, `nearby_open_ids`,
+`public_complaint_stats`, `complaint_stats`, plus the updated `civic_hotspots` that returns
+`complaint_ids`.
 
-## 2. Promote your admin account
+Until this is done, the app still reads and writes reports, but Me too, after-photo checks,
+priority v2 and the admin statistics answer with a clear error instead of wrong numbers.
 
-Register normally, then run the SQL in `supabase/seed-admin.md` with your own email in the database.
-There is no other way to become an admin; signup always creates a citizen.
+## 2. Fix the database password (if you want scripted migrations)
 
-## 3. Environment variables
+Replace `DATABASE_URL` in `.env.local` (and in Vercel, if used) with the **transaction pooler** string
+from Supabase → Project Settings → Database → Connection string → URI. Then `npm run migrate` works
+for future files.
 
-`NEXT_PUBLIC_SITE_URL` is not in `.env.local`. Locally the app falls back to the request origin, so
-it works, but set it to `http://localhost:3000` for local runs and
-`https://civiclens-topaz-three.vercel.app` on Vercel so auth redirects are stable.
+## 3. Refresh existing priorities once
 
-## 4. Gemini model name
+After the SQL is applied, sign in as an admin or run:
 
-`GEMINI_MODEL` is set to `gemini-3.5-flash`. If that name is rejected by the API, the code retries
-with `gemini-flash-latest`. I could not make a live Gemini call here, so please check one analysis
-in the app. If it falls back, change `GEMINI_MODEL` to a vision-capable Flash model that your key
-accepts.
+```bash
+npm run recalc:priority
+```
 
-## 5. Before a public launch
+It updates only `priority_source = 'system'` reports. Admin overrides are left alone.
+
+## 4. Promote your admin account
+
+If you have not done it yet, register normally and run the SQL in `supabase/seed-admin.md` with your
+own email. Signup always creates a citizen; there is no other way to become an admin.
+
+## 5. MapTiler styles
+
+The map uses `streets-v2`, `hybrid`, `outdoor-v2` and `streets-v2-dark`. If a style returns 403, the
+app shows a notice and falls back to Streets. Check that `api.maptiler.com` is allowed for
+`http://localhost:3000` and `https://civiclens-topaz-three.vercel.app`, and that your MapTiler key
+has the Geocoding API enabled (used for the address field).
+
+## 6. Gemini
+
+`GEMINI_MODEL` is `gemini-3.5-flash`. If that name is rejected, the code retries with
+`gemini-flash-latest`. Check one photo assist and one after-photo check in the app. Both use the
+free tier sparingly.
+
+## 7. Vercel
+
+- `vercel.json` now pins functions to `sin1` (Singapore), next to the database. Hobby plan allows one
+  region.
+- `NEXT_PUBLIC_SITE_URL` is still not set locally; set it to `http://localhost:3000` locally and to
+  `https://civiclens-topaz-three.vercel.app` on Vercel so auth redirects are stable.
+- After this push, confirm the deployment went live: `/api/health` must return `status: ok`, and the
+  home page must show "See it. Snap it." with the navy map.
+
+## 8. Before a public launch
 
 - Turn Supabase email confirmation back on.
-- Confirm the Supabase Auth Site URL and Redirect URLs still list both the local and production
-  URLs.
-- Confirm `api.maptiler.com` is allowed for both origins.
-
-## 6. Vercel
-
-No Vercel configuration was changed. Pushing to `main` should auto-deploy.
-
-When I checked, `https://civiclens-topaz-three.vercel.app/api/health` still returned 404 and the page
-title was "Create Next App", so the new commit was not live yet. Please check the Vercel deployment
-for commit `8455c45`. If the build failed, the local `npm run build` passes, so the usual causes are
-a missing environment variable in Vercel or a build setting that points at a subfolder instead of the
-repository root. The health route reports only whether each variable is present, never its value.
+- Confirm the Auth Site URL and Redirect URLs list both the local and production URLs.
+- Delete any temporary test accounts, complaints or images you created by hand.

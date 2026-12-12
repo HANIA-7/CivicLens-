@@ -78,6 +78,11 @@ web_modules/
 .next
 out
 
+# Local visual checks (never commit screenshots)
+screenshots/
+test-results/
+playwright-report/
+
 # Nuxt.js build / generate output
 .nuxt
 dist

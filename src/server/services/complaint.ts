@@ -19,8 +19,41 @@ import { recalculatePriority } from "./priority-refresh";
 import { canTransition, transitionError } from "./status";
 import { assertOwnerOrAdmin } from "./helpers";
 
-const COMPLAINT_COLUMNS =
-  "id, user_id, title, description, category, image_path, latitude, longitude, address_text, severity, severity_source, priority_score, priority_breakdown, priority_source, priority_updated_by, priority_updated_at, status, supporters_count, created_at, updated_at";
+const BASE_COLUMNS =
+  "id, user_id, title, description, category, image_path, latitude, longitude, address_text, severity, severity_source, priority_score, priority_breakdown, priority_source, priority_updated_by, priority_updated_at, status, created_at, updated_at";
+const COMPLAINT_COLUMNS = BASE_COLUMNS.replace(
+  "status,",
+  "status, supporters_count,",
+);
+
+/**
+ * True when migration 0003 is applied. Cached per process.
+ * Before it is applied the app still reads and writes reports, without the
+ * newer fields, instead of failing the whole page.
+ */
+let schemaV2: Promise<boolean> | null = null;
+
+async function hasSchemaV2(): Promise<boolean> {
+  if (!schemaV2) {
+    schemaV2 = (async () => {
+      try {
+        const admin = getSupabaseAdmin();
+        const { error } = await admin
+          .from("complaints")
+          .select("supporters_count, severity_rank")
+          .limit(1);
+        return !error;
+      } catch {
+        return false;
+      }
+    })();
+  }
+  return schemaV2;
+}
+
+function missingColumn(error: { code?: string } | null): boolean {
+  return error?.code === "42703" || error?.code === "PGRST204";
+}
 
 export interface CreateComplaintInput {
   id?: string;
@@ -94,16 +127,31 @@ export async function getComplaintForViewer(
   viewer: SessionUserLike,
 ): Promise<Complaint> {
   const admin = getSupabaseAdmin();
-  const { data, error } = await admin
+  const columns = (await hasSchemaV2()) ? COMPLAINT_COLUMNS : BASE_COLUMNS;
+  const primary = await admin
     .from("complaints")
-    .select(COMPLAINT_COLUMNS)
+    .select(columns)
     .eq("id", complaintId)
     .maybeSingle();
+
+  let data: unknown = primary.data;
+  let error: { code?: string } | null = primary.error;
+
+  if (missingColumn(primary.error)) {
+    const retry = await admin
+      .from("complaints")
+      .select(BASE_COLUMNS)
+      .eq("id", complaintId)
+      .maybeSingle();
+    data = retry.data;
+    error = retry.error;
+  }
 
   if (error) throw new AppError("INTERNAL_ERROR", "Could not load the report");
   if (!data) throw notFound("Report not found");
 
   const row = data as unknown as Complaint;
+  row.supporters_count = Number(row.supporters_count ?? 0);
   assertOwnerOrAdmin(viewer, row.user_id);
 
   const [imageUrl, reporter] = await Promise.all([
@@ -128,7 +176,10 @@ export async function listComplaints(params: {
   const from = (pagination.page - 1) * pagination.pageSize;
   const to = from + pagination.pageSize - 1;
 
-  let query = admin.from("complaints").select(COMPLAINT_COLUMNS, { count: "exact" });
+  const v2 = await hasSchemaV2();
+  let query = admin
+    .from("complaints")
+    .select(v2 ? COMPLAINT_COLUMNS : BASE_COLUMNS, { count: "exact" });
   if (userId) query = query.eq("user_id", userId);
   if (filters.status) query = query.eq("status", filters.status);
   if (filters.category) query = query.eq("category", filters.category);
@@ -154,16 +205,14 @@ export async function listComplaints(params: {
       break;
     case "priority":
       // Score first, then severity rank, then the newest report.
-      query = query
-        .order("priority_score", { ascending: false })
-        .order("severity_rank", { ascending: false })
-        .order("created_at", { ascending: false });
+      query = query.order("priority_score", { ascending: false });
+      if (v2) query = query.order("severity_rank", { ascending: false });
+      query = query.order("created_at", { ascending: false });
       break;
     case "severity": {
-      query = query
-        .order("severity_rank", { ascending: false })
-        .order("priority_score", { ascending: false })
-        .order("created_at", { ascending: false });
+      if (v2) query = query.order("severity_rank", { ascending: false });
+      query = query.order("priority_score", { ascending: false });
+      query = query.order("created_at", { ascending: false });
       break;
     }
     default:
@@ -178,7 +227,11 @@ export async function listComplaints(params: {
 
   const rows = (data ?? []) as unknown as Complaint[];
   const urls = await createSignedImageUrls(rows.map((row) => row.image_path));
-  const items = rows.map((row) => ({ ...row, image_url: urls.get(row.image_path) ?? null }));
+  const items = rows.map((row) => ({
+    ...row,
+    supporters_count: Number(row.supporters_count ?? 0),
+    image_url: urls.get(row.image_path) ?? null,
+  }));
 
   const total = count ?? items.length;
   return {

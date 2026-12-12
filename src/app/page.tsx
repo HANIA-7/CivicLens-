@@ -59,10 +59,10 @@ export default async function HomePage() {
           </Link>
           <nav className="flex items-center gap-2" aria-label="Main">
             <BiggerTextToggle />
-            <Button asChild variant="ghost" size="sm" className="hidden sm:inline-flex">
+            <Button asChild variant="ghost" size="sm">
               <Link href="/login">Sign in</Link>
             </Button>
-            <Button asChild size="sm">
+            <Button asChild size="sm" className="hidden sm:inline-flex">
               <Link href="/register">Create account</Link>
             </Button>
           </nav>

@@ -1,79 +1,109 @@
 # PROGRESS
 
-Updated: 2026-12-11
+Updated: 2026-12-12
 
 ## Decisions made alone (no questions could be asked)
 
-- `docs/PROJECT_OVERVIEW.md` does not exist in the repository. The product spec in the task prompt
-  was used instead. No FastAPI, Render, separate backend or SQLAlchemy/Alembic was added.
-- The repository was empty apart from `.gitignore`, `README.md` and `.env.local`. The app was
-  scaffolded at the repository root.
-- `DATABASE_URL` and `NEXT_PUBLIC_SITE_URL` were not present in `.env.local`. The migration script
-  therefore could not run, so `supabase/all_migrations.sql` was generated for the Supabase SQL
-  Editor. See `MANUAL_STEPS.md`.
-- Auth redirects use `NEXT_PUBLIC_SITE_URL`, then the request origin (server) or
-  `window.location.origin` (browser).
-- shadcn/ui conventions are followed with hand-written components (`src/components/ui/*`) rather
-  than the CLI, to keep the palette tokens exact and avoid interactive prompts.
-- Next.js 16.5.1 is installed, so route protection uses `src/proxy.ts` (the current name for the
-  middleware/proxy file).
-- The server reads and writes through the secret-key Supabase client after its own guards. RLS
-  still protects the browser role, which has no write grants.
-- Gemini model names: `GEMINI_MODEL` is used first, then a code fallback of `gemini-flash-latest`
-  when the configured name is rejected. The fallback and any model-name change needed are recorded
-  in `MANUAL_STEPS.md`.
+- The whole upgrade is one additive pass on the existing app. No route, table or working part was
+  renamed. `main` is the only branch.
+- New migrations: `0002_grants.sql` (service_role grants + default privileges) and
+  `0003_features.sql` (supports, resolution checks, AI usage log, count functions, indexes).
+  `supabase/all_migrations.sql` is regenerated from them.
+- Priority scoring stays in TypeScript (`computePriority`) so there is one source of truth. The SQL
+  side only supplies the inputs: `nearby_open_count()`, `nearby_open_ids()` and the trigger-maintained
+  `supporters_count`. A Node script (`npm run recalc:priority`) refreshes every system-scored report.
+  Admin overrides (`priority_source = 'admin'`) are never touched.
+- `submitted → resolved` is now an allowed transition, because an admin can confirm a fix from the
+  submitted state with after-photo evidence. `rejected → resolved` stays blocked.
+- Photo limits: the browser shrinks to a 1600 px longest edge and about 2 MB; the server and the
+  storage bucket accept up to 4 MB. All messages read from `src/lib/constants.ts`.
+- Status words follow Hania's palette: Reported, Under review, Being fixed, Fixed, Closed. The
+  database values did not change.
+- The report form keeps text fields in `sessionStorage` (draft, restored once). A processed photo is
+  held in component state only, because a File cannot be stored safely in sessionStorage.
+- `getSessionUser()` is wrapped in React `cache()` so a layout and its page share one lookup. The
+  proxy only refreshes the session and redirects signed-out users; the role always comes from the
+  database in the admin layout and in every admin route.
+- The installed `@supabase/ssr` flow keeps `getUser()` for page checks. `getClaims()` was not
+  switched on because the local JWT verification path is not enabled for this project; guessing it
+  would weaken the check. This is a decision, not an oversight.
+- `vercel.json` pins functions to `sin1` (Singapore, the Supabase region). The Hobby plan allows one
+  region.
+- New read endpoints return `no-store` unless the data is public. `/api/home` and the home page
+  revalidate every 60 seconds.
+- The database could not be migrated from this machine: `DATABASE_URL` is present but the password
+  fails (Postgres `28P01`). Read paths fall back to the pre-0003 column set so the live app keeps
+  working; the new tables and functions stay unavailable until the SQL is pasted. See
+  `MANUAL_STEPS.md`.
 
 ## Done
 
-- P1 Foundation: Next.js + TypeScript strict + Tailwind v4 theme tokens, fonts (Urbanist,
-  Montserrat), security headers, `.env.example`, health route that reports variable presence only.
-- P2 Database and auth: full SQL migration (tables, PostGIS, pg_trgm, triggers, RLS, SQL functions,
-  private storage bucket), migrate script, cookie sessions with `@supabase/ssr`, proxy route guards,
-  server-side role checks from `profiles`.
-- P3 Reporting: multipart `POST /api/complaints`, magic-byte image checks, browser resize, manual
-  map pin and geolocation, owner list/detail, history, citizen dashboard, profile update.
-- P4 AI: server-only Gemini service with response schema, Zod validation, 25 s budget, one retry,
-  database-based rate limits, sanitised failures, severity only when not admin-verified.
-- P5 Map, duplicates, hotspots: MapLibre map with clustering, filters, hotspot layer, locate me,
-  nearby and hotspot APIs, duplicate candidates with score >= 0.4.
-- P6 Admin: overview cards, category/status/trend charts, hotspot table, filterable paginated
-  report table, detail with status form, severity and priority override, admin map, analytics.
-- P7 Docs: `AGENTS.md`, `docs/*`, `README.md`, `supabase/seed-admin.md`, unit tests for priority,
-  validators, AI parsing, duplicate scoring, status transitions and role guards.
+- Group 1: grants migration; two photo buttons (camera + gallery, no `capture` on the gallery
+  input), HEIC-aware decode, resize to 1600 px/JPEG under 2 MB, preview, size, remove, processing
+  state; one shared limit constant; SQL count queries for citizen and admin numbers; priority
+  nearby-count bug fixed (it always passed 0); priority recalculated on create, status change,
+  support and AI severity; idempotency key on report creation; skeletons and pending states;
+  `cache()` auth lookup; `vercel.json` region.
+- 4B design: new palette tokens in `globals.css` (navy, slate, orange, page/card/border/soft fill,
+  status colours, pin colours, category tags), Urbanist/Montserrat, 16 px body text, 20 px cards,
+  pill buttons at least 48 px tall, "Bigger text" toggle (localStorage, 120%), bottom navigation
+  with a large orange Report button, status always shown as word + icon, contrast-checked colours.
+- Group 2: shared MapLibre map with Streets/Satellite/Terrain switcher (remembered), navy Night
+  style for the home page, fallback to Streets with a notice on 403, re-added sources/layers after
+  `setStyle`, `setData` updates, cluster zoom, single-pin popups, hotspot popups with report ids and
+  viewer-aware links, "Me too" in popups, locate-me dot with accuracy circle, draggable report pin,
+  MapTiler reverse geocoding with a 5 s timeout and an editable address field, debounced filters,
+  aborted requests.
+- Group 3: `POST /api/ai/prefill` (auth, magic-byte check, 4 MB, Zod response schema, 25 s budget,
+  one retry, database-based 10/hour limit, usage row, image not stored); the report form calls it
+  once per photo, never overwrites typed fields, labels the text "AI suggested. Please check and
+  edit.", offers Try again, and never blocks submit.
+- Group 4: priority queue (default on `/admin/complaints`) with score, severity, status, supporters
+  and "why" chips from `priority_breakdown`; Me too API (own report, closed report, duplicate click
+  treated as success), +3 points each capped at 15; nearby similar reports in the report wizard;
+  progress stepper with history timestamps, compact on cards, Rejected as its own terminal state.
+- Group 5: after-photo upload to `resolution/{id}/…`, two-image Gemini check with Zod, `ai_status
+  failed` still saves the photo, "AI suggestion (not verified)", admin decision stored separately,
+  history note, normal status form records "no after-photo evidence", before/after slider with
+  keyboard support, citizen sees the after photo only after an admin confirms.
+- Group 6: public home feed (`/api/home`) with counters and anonymous rounded pins (no ids, titles,
+  photos, names or addresses), navy map, highest-priority open card or a clearly labelled example,
+  animated counters that respect reduced motion; home, dashboards, reports, profile, auth and admin
+  pages rebuilt in the new style; charts lazy-loaded; phone bottom navigation.
 
 ## Checks run
 
 - `npx tsc --noEmit`: clean.
-- `npx eslint .`: clean (0 errors, 0 warnings).
-- `npx vitest run`: 43 tests in 4 files, all passing.
-- `npx next build`: success. All documented routes exist; the proxy is registered.
-- Local dev server on `http://127.0.0.1:3000`: `/api/health` returns `status: ok` with all required
-  variables present except `NEXT_PUBLIC_SITE_URL` and `DATABASE_URL` (expected). `/` and `/login`
-  return 200. `/dashboard` and `/admin` redirect to `/login?next=...` when signed out.
-  `GET /api/complaints` without a session returns 401.
-- `.next/static` scan for real-looking secret keys: the only match is the Supabase client library's
-  own check for the prefix `sb_secret_`. No key value is present.
-- Supabase REST check with the secret key: `public.profiles` does not exist (PGRST205), so the
-  migration has not been applied to the project yet. This is why no browser flow could be tested.
-- Production at the time of the last check served the old create-next-app page (`/api/health` 404,
-  title "Create Next App"). Vercel had not published this commit yet. Re-check after the deploy.
+- `npx eslint .`: clean.
+- `npx vitest run`: 85 tests in 10 files, all passing (priority with supporters, schemas for prefill
+  and resolution, Gemini retry/fallback with a mocked SDK, support rules, status transitions,
+  analytics mapping, public home whitelist and rounding, popup link rules, priority chips).
+- `npx next build`: success. All routes listed, including the new support, similar, prefill,
+  resolution-check, resolution-decision and home routes.
+- `scripts/check-db.mjs` against the real project: `civic_hotspots()` (old signature) exists, but
+  `supporters_count`, `complaint_supports`, `resolution_checks`, `ai_requests`,
+  `public_complaint_stats()`, `complaint_stats()` and `nearby_open_count()` are missing. So 0002 and
+  0003 are not applied.
+- `npm run migrate`: fails with "password authentication failed for user postgres" (28P01). The
+  configured `DATABASE_URL` is not usable from here.
+- Local dev server on `127.0.0.1:3000`: `/` 200, `/login` 200, `/report` 307 to login, `/api/health`
+  `status: ok` with all required variables present, `/api/home` 200 with 2 real pins and real
+  counters (fallback count queries, because 0003 is missing).
 
 ## Untested
 
-- Live database behaviour. No `DATABASE_URL`, so migrations were not applied here. Every route that
-  touches Postgres or Storage is unverified at runtime. All SQL functions and RLS policies are
-  written but not executed.
-- The AI call against Gemini (no runtime key use here). Parsing, timeouts and failure handling are
-  unit tested with mocks only.
-- The full browser flow (register, report with photo, AI analysis, map, admin status change) was not
-  run, because the tables do not exist in the Supabase project yet.
-- Whether the Vercel deployment of commit `8455c45` is live. The last check still showed the old
-  template page.
-- Supabase Auth email delivery and the MapTiler allowed-origin check.
+- Every new table and function at runtime: supports, resolution checks, AI usage limits, priority
+  v2, the SQL count functions. The SQL is written and reviewed but never executed.
+- Registration, report submission, AI prefill, analysis, admin decisions and the before/after slider
+  in a browser. No temporary accounts were created because the new tables do not exist.
+- Map tiles: MapTiler styles were not rendered in a browser here (no headless browser was available
+  in the time left). The 403 fallback and the style switcher are unit-reviewed only.
+- The live site after this deploy.
 
 ## Known risks
 
-- The SQL uses `ST_ClusterDBSCAN` over Web Mercator, which overestimates distances near the poles.
-  Acceptable for Indian latitudes.
-- `find_duplicate_candidates` uses `similarity()` on concatenated text; short titles score lower
-  than long descriptions on the same topic.
+- Until `supabase/all_migrations.sql` is run, reads fall back to the old columns and the new features
+  answer with a clear error. Run the SQL to enable them.
+- `civic_hotspots` now returns `complaint_ids`; the old function stays until 0003 runs, so hotspot
+  popups have no links before the migration.
+- `ST_ClusterDBSCAN` over Web Mercator overestimates distances near the poles. Acceptable for India.

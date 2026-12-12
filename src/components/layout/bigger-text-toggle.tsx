@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CaseUpper } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const STORAGE_KEY = "civiclens-bigger-text";
@@ -45,9 +44,10 @@ export function BiggerTextToggle({ className }: { className?: string }) {
         className,
       )}
     >
-      <CaseUpper className="h-4 w-4" aria-hidden />
+      <span className="font-heading text-base font-bold" aria-hidden>
+        A+
+      </span>
       <span className="hidden sm:inline">Bigger text</span>
-      <span className="sm:hidden">A+</span>
     </button>
   );
 }

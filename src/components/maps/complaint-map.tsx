@@ -703,7 +703,8 @@ export function ComplaintMap({
   return (
     <div
       className={cn(
-        "relative overflow-hidden rounded-[20px] border border-[var(--border-strong)] bg-[var(--soft-fill)]",
+        "relative overflow-hidden rounded-[20px] border border-[var(--border-strong)]",
+        defaultStyle === "night" ? "bg-[var(--navy)]" : "bg-[var(--soft-fill)]",
         className,
       )}
     >

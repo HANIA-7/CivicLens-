@@ -105,4 +105,61 @@ Totals, counts by status, high-priority count, last 30 days, resolved in 30 days
 
 ### GET /api/admin/analytics
 Dashboard summary plus category distribution, severity distribution, 30-day trend and average
-priority.
+priority. Every count comes from the `complaint_stats(days)` SQL function, never from a page of
+rows.
+
+## Photo assist and Me too
+
+### POST /api/ai/prefill
+Signed-in only, multipart field `photo`. The server checks the magic bytes and the 4 MB limit,
+asks Gemini for `title`, `description`, `category`, `confidence` and `is_civic_issue` (Zod), and
+returns the result. The image is never stored. 25 s budget, one retry on 429/5xx, one model-name
+fallback, and a database-based limit of 10 per user per hour (`ai_requests`). Fails with 503 when AI
+is down; the report form then lets the person type everything and still submit.
+
+### GET /api/complaints/similar?latitude=&longitude=&category=
+Signed-in only. Open reports (not resolved, not rejected) of the same category within 150 m. Returns
+`id, title, category, status, severity, created_at, distance_m, supporters_count, supported`. No
+user, name, email or photo. Rate limited through `ai_requests` (kind `similar`).
+
+### GET | POST | DELETE /api/complaints/{id}/support
+GET returns `{ supporters, supported }`. POST adds Me too and is idempotent (a repeat click returns
+the same state). DELETE removes it. Rules: signed in, not your own report, report still open. Each
+supporter adds 3 priority points, capped at 15, and the total stays capped at 100. The count is kept
+by a database trigger on `complaint_supports`.
+
+## After-photo check (admin)
+
+### POST /api/admin/complaints/{id}/resolution-check
+Admin only, multipart field `photo`. Validates the image, stores it at
+`resolution/{complaint_id}/{random}.{ext}`, sends the original and the new photo to Gemini and stores
+the result in `resolution_checks` (`same_location`, `assessment`, `reason`, `confidence`,
+`ai_model`). If AI fails the photo is still saved with `ai_status = failed` and the response
+includes a warning. Rate limited to 10 per admin per hour.
+
+### PATCH /api/admin/complaints/{id}/resolution-decision
+Admin only. Body `{ checkId, decision: "confirmed_resolved" | "not_resolved", note? }`. Stores
+`admin_decision`, `admin_note`, `decided_by`, `decided_at`. A confirmed resolution calls
+`change_complaint_status(..., 'resolved')` with a remark; AI never changes a status by itself.
+Resolving from the normal status form is still possible and records "No after-photo evidence was
+recorded."
+
+## Public home feed
+
+### GET /api/home
+No login. Revalidated every 60 seconds. Returns `counters` (`total`, `resolved`, `inProgress`,
+`thisWeek`, `open`), anonymous `pins` (rounded coordinates, category, status, urgent flag; maximum
+500; no id, title, photo, name or address) and `topReport` (category, status, severity, score,
+supporter count, created_at, priority reasons) for the highest-priority open report. When no open
+report exists or the data cannot be read, the page shows a clearly labelled example instead.
+
+## Wording
+
+Database status values did not change. The UI shows: `submitted` = Reported, `under_review` = Under
+review, `in_progress` = Being fixed, `resolved` = Fixed, `rejected` = Closed. "Urgent" is shown on
+open reports with priority 60 or more, or severity high/critical.
+
+## Map popup link rules
+
+Owner: `/complaints/{id}`. Admin: `/admin/complaints/{id}`. Other signed-in citizens: no link, the
+note "Only the reporter can open details" and a Me too button while the report is open.
