@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import { ChevronRight, ImageOff, Users } from "lucide-react";
 import { requireUser } from "@/server/guards";
 import { communityQuerySchema, listCommunityReports } from "@/server/services/community";
@@ -134,13 +135,16 @@ export default async function CommunityPage({
                 className="card-surface card-lift flex h-full flex-col overflow-hidden"
               >
                 {item.image_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={item.image_url}
-                    alt={`Photo of ${item.title}`}
-                    className="h-40 w-full object-cover"
-                    loading="lazy"
-                  />
+                  <div className="relative h-40 w-full bg-[var(--soft-fill)]">
+                    <Image
+                      src={item.image_url}
+                      alt={`Photo of ${item.title}`}
+                      fill
+                      sizes="(max-width: 640px) 100vw, (max-width: 1280px) 50vw, 33vw"
+                      className="object-cover"
+                      loading="lazy"
+                    />
+                  </div>
                 ) : (
                   <div className="grid h-40 w-full place-items-center bg-[var(--soft-fill)] text-[var(--muted-on-tint)]">
                     <ImageOff className="h-7 w-7" aria-hidden />

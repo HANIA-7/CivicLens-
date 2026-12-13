@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import { Suspense } from "react";
 import { Camera } from "lucide-react";
 import { requireUser } from "@/server/guards";
@@ -59,13 +60,16 @@ async function ListContent({ searchParams }: { searchParams: Record<string, stri
               className="flex min-w-0 flex-col gap-4 overflow-hidden rounded-[20px] border border-[var(--border-strong)] bg-white p-4 transition-colors hover:border-[var(--slate)] sm:flex-row sm:items-center"
             >
               {item.image_url ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={item.image_url}
-                  alt={`Photo of ${item.title}`}
-                  className="h-40 w-full rounded-2xl object-cover sm:h-24 sm:w-32"
-                  loading="lazy"
-                />
+                <div className="relative h-40 w-full shrink-0 overflow-hidden rounded-2xl bg-[var(--soft-fill)] sm:h-24 sm:w-32">
+                  <Image
+                    src={item.image_url}
+                    alt={`Photo of ${item.title}`}
+                    fill
+                    sizes="(max-width: 640px) 100vw, 128px"
+                    className="object-cover"
+                    loading="lazy"
+                  />
+                </div>
               ) : (
                 <div className="hidden h-24 w-32 place-items-center rounded-2xl bg-[var(--soft-fill)] text-xs text-[var(--muted-text)] sm:grid">
                   No photo

@@ -312,12 +312,20 @@ export async function generateJson(params: {
   // first chain entry anyway so a stale block never takes AI down for good.
   let lastFailure: AiFailure | null = null;
 
-  for (const model of toTry) {
+  const attempted: string[] = [];
+
+  for (let index = 0; index < toTry.length; index += 1) {
+    const model = toTry[index]!;
+    const modelsLeft = toTry.length - index;
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const remaining = deadline - Date.now();
       if (remaining < 1_500) break;
 
+      // Do not let one slow model eat the whole budget: give it its fair share
+      // so the next model in the chain still gets a chance.
+      const fairShare = Math.max(4_000, Math.floor(remaining / (modelsLeft * 2)));
       const started = Date.now();
+      attempted.push(model);
       try {
         const text = await generateOnce({
           apiKey,
@@ -326,7 +334,7 @@ export async function generateJson(params: {
           prompt: params.prompt,
           systemInstruction: params.systemInstruction,
           responseSchema: params.responseSchema,
-          timeoutMs: Math.min(ATTEMPT_TIMEOUT_MS, remaining),
+          timeoutMs: Math.min(ATTEMPT_TIMEOUT_MS, fairShare, remaining),
         });
         if (blocked.has(model)) await stateStore.clear(model).catch(() => undefined);
         return { text, model, provider: "google", latencyMs: Date.now() - started };
@@ -359,6 +367,9 @@ export async function generateJson(params: {
           await stateStore.block(model, until, failure.message);
           break;
         }
+        // A timeout usually means this model is simply too slow for the photo:
+        // move on instead of spending a second attempt on it.
+        if (failure.kind === "timeout") break;
         if (!isTransient(failure.kind)) break;
         if (attempt === 0) {
           const wait = Math.min(backoffMs(attempt), Math.max(0, deadline - Date.now() - 1_000));
@@ -370,5 +381,6 @@ export async function generateJson(params: {
 
   throw serviceUnavailable("AI is unavailable right now. Please try again.", {
     reason: lastFailure?.kind ?? "unknown",
+    attempted,
   });
 }

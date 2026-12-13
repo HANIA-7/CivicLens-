@@ -10,7 +10,7 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 
 await page.goto(`${base}/login`, { waitUntil: "networkidle" });
 await page.getByLabel(/email/i).fill(accounts.citizen.email);
-await page.getByLabel(/password/i).fill(accounts.citizen.password);
+await page.locator("#password").fill(accounts.citizen.password);
 await page.getByRole("button", { name: /sign in/i }).click();
 await page.waitForURL(/\/dashboard/);
 await page.goto(`${base}/report`, { waitUntil: "networkidle" });

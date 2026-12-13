@@ -41,7 +41,7 @@ function log(step, value = "") {
 try {
   await page.goto(`${base}/login`, { waitUntil: "networkidle" });
   await page.getByLabel(/email/i).fill(account.email);
-  await page.getByLabel(/password/i).fill(account.password);
+  await page.locator("#password").fill(account.password);
   await page.getByRole("button", { name: /sign in/i }).click();
   await page.waitForURL(/\/dashboard/, { timeout: 30_000 });
   log("login ok");
@@ -70,6 +70,14 @@ try {
     );
   const category = page.locator("#category");
   if (await category.count()) await category.selectOption("streetlights");
+
+  // A report needs a phone number on the profile. Fill it when the wizard asks.
+  const phone = page.locator("#phone");
+  if (await phone.count()) {
+    await phone.fill("9000000001");
+    log("phone entered");
+  }
+
   await page.screenshot({ path: "screenshots/e2e-report-details.png" });
   await page.getByRole("button", { name: /next: place/i }).click();
   await page.waitForTimeout(600);

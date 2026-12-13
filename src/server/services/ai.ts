@@ -117,6 +117,13 @@ async function enforceRateLimits(complaintId: string, userId: string) {
   }
 }
 
+/** The last model the chain tried, so a failed call still records a model. */
+export function lastAttemptedModel(error: unknown): string | null {
+  const details = (error as { details?: { attempted?: string[] } } | null)?.details;
+  const list = details?.attempted;
+  return Array.isArray(list) && list.length > 0 ? list[list.length - 1]! : null;
+}
+
 /** Usage rows power the database-based rate limits. Never throws. */
 export async function logAiRequest(params: {
   userId: string;
@@ -266,7 +273,7 @@ export async function analyzeComplaint(params: {
       kind: "analysis",
       complaintId,
       status: "failed",
-      model: env.geminiModel ?? null,
+      model: lastAttemptedModel(error) ?? env.geminiModel ?? null,
       errorCode: error instanceof AppError ? error.code : "UNKNOWN",
     });
 

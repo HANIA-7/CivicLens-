@@ -101,6 +101,42 @@ check(
 const citizenStorage = await citizen.storage.from("complaint-images").list("resolution");
 check("citizen cannot list resolution images", Boolean(citizenStorage.error) || (citizenStorage.data?.length ?? 0) === 0);
 
+// Phone privacy: the number a user typed is for the owner and admins only.
+const anonPhone = await anon.from("profiles").select("phone").limit(1);
+check("anon cannot read profile phone numbers", Boolean(anonPhone.error) || (anonPhone.data?.length ?? 0) === 0);
+
+const citizenPhone = await citizen.from("profiles").select("id, phone").limit(50);
+const phoneRows = citizenPhone.data ?? [];
+check(
+  "citizen reads only their own profile phone",
+  Boolean(citizenPhone.error) || phoneRows.every((row) => row.id === citizenId),
+  `rows=${phoneRows.length}`,
+);
+
+const anonReporterPhone = await anon.from("complaints").select("id, reporter_phone").limit(1);
+check(
+  "anon cannot read reporter phone numbers",
+  Boolean(anonReporterPhone.error) || (anonReporterPhone.data?.length ?? 0) === 0,
+);
+
+const citizenReporterPhone = await citizen.from("complaints").select("id, reporter_phone").limit(1);
+check(
+  "citizen cannot read reporter phone numbers",
+  Boolean(citizenReporterPhone.error) || (citizenReporterPhone.data?.length ?? 0) === 0,
+);
+
+const anonModelState = await anon.from("ai_model_state").select("model").limit(1);
+check(
+  "anon cannot read the AI model state",
+  Boolean(anonModelState.error) || (anonModelState.data?.length ?? 0) === 0,
+);
+
+const citizenModelState = await citizen.from("ai_model_state").select("model").limit(1);
+check(
+  "citizen cannot read the AI model state",
+  Boolean(citizenModelState.error) || (citizenModelState.data?.length ?? 0) === 0,
+);
+
 const adminClient = await signedClient(accounts.admin);
 const adminProfiles = await adminClient.from("profiles").select("id").limit(50);
 check("admin reads profiles through the database role", !adminProfiles.error);
@@ -111,7 +147,7 @@ const homeText = await home.text();
 check("public home feed responds", home.ok);
 check(
   "public home feed has no private fields",
-  !/user_id|full_name|email|image_path|address_text/.test(homeText),
+  !/user_id|full_name|email|image_path|address_text|reporter_phone|phone/.test(homeText),
 );
 
 const map = await fetch(`${base}/api/map/complaints`, { cache: "no-store" });
@@ -119,8 +155,10 @@ const mapText = await map.text();
 check("public map responds", map.ok);
 check(
   "public map has no private fields",
-  !/user_id|full_name|email|image_path|address_text/.test(mapText),
+  !/user_id|full_name|email|image_path|address_text|reporter_phone/.test(mapText),
 );
+check("public map has no phone number", !/\+91[6-9][0-9]{9}/.test(mapText));
+check("public home has no phone number", !/\+91[6-9][0-9]{9}/.test(homeText));
 
 console.log(failures === 0 ? "Security audit clean." : `${failures} security check(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);

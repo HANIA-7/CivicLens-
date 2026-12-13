@@ -5,7 +5,7 @@ import { getSupabaseAdmin } from "../supabase-admin";
 import { AppError, rateLimited, serviceUnavailable } from "../errors";
 import { logger, sanitiseErrorMessage } from "../logger";
 import { generateJson } from "./gemini";
-import { logAiRequest } from "./ai";
+import { lastAttemptedModel, logAiRequest } from "./ai";
 import { normalisePrefill, prefillResponseSchema, type PrefillResponse } from "@/validators/ai";
 
 const SYSTEM_INSTRUCTION = `You help a citizen describe a civic problem from one photo.
@@ -106,6 +106,7 @@ export async function prefillFromPhoto(params: {
       userId: params.userId,
       kind: "prefill",
       status: "failed",
+      model: lastAttemptedModel(error),
       errorCode: error instanceof AppError ? error.code : "UNKNOWN",
     });
     if (error instanceof AppError && error.code === "RATE_LIMITED") throw error;

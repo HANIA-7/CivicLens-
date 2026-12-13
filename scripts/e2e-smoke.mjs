@@ -65,7 +65,7 @@ try {
     { timeout: 20_000 },
   );
   await page.getByLabel(/email/i).fill(account.email);
-  await page.getByLabel(/password/i).fill(account.password);
+  await page.locator("#password").fill(account.password);
   await page.getByRole("button", { name: /sign in/i }).click();
   await page.waitForURL(/\/dashboard/, { timeout: 30_000 });
   await page.waitForTimeout(1_500);

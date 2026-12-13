@@ -24,7 +24,7 @@ async function login(context, account) {
   page.on("pageerror", (error) => errors.push(String(error.message).slice(0, 160)));
   await page.goto(`${base}/login`, { waitUntil: "networkidle" });
   await page.getByLabel(/email/i).fill(account.email);
-  await page.getByLabel(/password/i).fill(account.password);
+  await page.locator("#password").fill(account.password);
   await page.getByRole("button", { name: /sign in/i }).click();
   await page.waitForURL(/\/dashboard/);
   return page;

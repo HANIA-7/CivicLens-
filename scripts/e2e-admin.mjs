@@ -26,7 +26,7 @@ async function login(context, account) {
   const page = await context.newPage();
   await page.goto(`${base}/login`, { waitUntil: "networkidle" });
   await page.getByLabel(/email/i).fill(account.email);
-  await page.getByLabel(/password/i).fill(account.password);
+  await page.locator("#password").fill(account.password);
   await page.getByRole("button", { name: /sign in/i }).click();
   await page.waitForURL(/\/dashboard/, { timeout: 30_000 });
   await page.waitForTimeout(1_000);

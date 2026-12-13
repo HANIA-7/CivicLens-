@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import { CircleCheck, Clock, FileText, ImageOff, MapPin, Megaphone } from "lucide-react";
 import { requireUser } from "@/server/guards";
 import { getDashboardStats } from "@/server/services/dashboard";
@@ -155,10 +156,12 @@ export default async function DashboardPage({
                     className="flex items-center gap-3 py-3 transition-colors hover:bg-[var(--soft-fill)]"
                   >
                     {item.image_url ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
+                      <Image
                         src={item.image_url}
                         alt=""
+                        width={48}
+                        height={48}
+                        sizes="48px"
                         className="h-12 w-12 shrink-0 rounded-xl object-cover"
                         loading="lazy"
                       />

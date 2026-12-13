@@ -3,7 +3,7 @@ import type { NextConfig } from "next";
 const supabaseHost = (() => {
   const raw = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
   try {
-    return new URL(raw).host;
+    return new URL(raw).hostname;
   } catch {
     return "*.supabase.co";
   }
@@ -38,6 +38,18 @@ const csp = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  images: {
+    // Signed storage URLs: Next resizes and caches them, so a 48 px thumbnail
+    // never downloads a full-size photo on a weak network.
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: supabaseHost,
+        pathname: "/storage/v1/**",
+      },
+    ],
+    formats: ["image/webp"],
+  },
   async headers() {
     return [
       {

@@ -7,7 +7,7 @@ import { getSupabaseAdmin } from "../supabase-admin";
 import { AppError, forbidden, notFound, rateLimited, serviceUnavailable } from "../errors";
 import { logger, sanitiseErrorMessage } from "../logger";
 import { generateJson } from "./gemini";
-import { logAiRequest } from "./ai";
+import { lastAttemptedModel, logAiRequest } from "./ai";
 import {
   BUCKET,
   createSignedImageUrl,
@@ -179,6 +179,7 @@ export async function createResolutionCheck(params: {
       kind: "resolution_check",
       complaintId: params.complaintId,
       status: "failed",
+      model: lastAttemptedModel(error),
       errorCode: error instanceof AppError ? error.code : "UNKNOWN",
     });
   }

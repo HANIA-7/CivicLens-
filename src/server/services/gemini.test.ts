@@ -90,6 +90,7 @@ describe("model chain", () => {
       .mockRejectedValueOnce(new Error("503 service unavailable"))
       .mockRejectedValueOnce(new Error("503 service unavailable"))
       .mockResolvedValueOnce({ text: '{"second":true}' });
+    // Two failed attempts on the first model, then the second model answers.
 
     const result = await generateJson(params);
     expect(result.text).toBe('{"second":true}');

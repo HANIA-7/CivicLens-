@@ -39,7 +39,7 @@ page.on("response", async (response) => {
 try {
   await page.goto(`${base}/login`, { waitUntil: "networkidle" });
   await page.getByLabel(/email/i).fill(email);
-  await page.getByLabel(/password/i).fill(password);
+  await page.locator("#password").fill(password);
   await page.getByRole("button", { name: /sign in/i }).click();
   await page.waitForURL(/\/dashboard/, { timeout: 30_000 });
   await page.goto(`${base}/report`, { waitUntil: "networkidle" });
