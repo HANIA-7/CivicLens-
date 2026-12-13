@@ -414,10 +414,12 @@ export function ComplaintMap({
         paint: {
           "circle-color": PIN_URGENT,
           "circle-opacity": 0.2,
-          "circle-radius": ["step", ["get", "count"], 30, 5, 44, 10, 60],
+          // 12 to 26 px, so the hotspot is a real click target even under the
+          // report points that belong to it.
+          "circle-radius": ["interpolate", ["linear"], ["get", "count"], 3, 12, 25, 18, 60, 26],
           "circle-stroke-color": PIN_URGENT,
           "circle-stroke-opacity": 0.7,
-          "circle-stroke-width": 2,
+          "circle-stroke-width": 3,
         },
       });
     }
@@ -475,6 +477,11 @@ export function ComplaintMap({
     }
 
     mapRef.current = map;
+    // Browser tests need the map to project a hotspot to a pixel. The hook is
+    // only built when this flag is set, and production never sets it.
+    if (process.env.NEXT_PUBLIC_E2E_TEST_HOOKS === "1") {
+      (window as unknown as { __civicLensMap?: MapLibreMap }).__civicLensMap = map;
+    }
     map.addControl(new NavigationControl({ showCompass: false }), "top-right");
     map.addControl(new AttributionControl({ compact: true }), "bottom-right");
 
@@ -509,8 +516,14 @@ export function ComplaintMap({
       const layers = ["clusters", "hotspot-circles", "points"].filter((id) => map.getLayer(id));
       if (layers.length === 0) return;
       const features = map.queryRenderedFeatures(event.point, { layers });
+      if (features.length === 0) return;
+      // A hotspot sits under its own report points, so it wins when it is hit.
+      const hotspot = features.find((feature) => feature.layer.id === "hotspot-circles");
+      if (hotspot) {
+        openHotspotPopup(map, Number(hotspot.properties?.cluster_id));
+        return;
+      }
       const top = features[0];
-      if (!top) return;
       if (top.layer.id === "clusters") {
         const clusterId = Number(top.properties?.cluster_id);
         const source = map.getSource(SOURCE_ID) as GeoJSONSource;
@@ -524,10 +537,6 @@ export function ComplaintMap({
             });
           })
           .catch(() => undefined);
-        return;
-      }
-      if (top.layer.id === "hotspot-circles") {
-        openHotspotPopup(map, Number(top.properties?.cluster_id));
         return;
       }
       const id = String(top.properties?.id ?? "");
@@ -548,6 +557,9 @@ export function ComplaintMap({
       locationMarkerRef.current?.remove();
       map.remove();
       mapRef.current = null;
+      if (process.env.NEXT_PUBLIC_E2E_TEST_HOOKS === "1") {
+        delete (window as unknown as { __civicLensMap?: MapLibreMap }).__civicLensMap;
+      }
     };
     // The map is created once; data and callbacks flow through refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps

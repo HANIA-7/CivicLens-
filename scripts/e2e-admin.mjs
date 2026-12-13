@@ -24,7 +24,7 @@ const errors = [];
 
 async function login(context, account) {
   const page = await context.newPage();
-  await page.goto(`${base}/login`, { waitUntil: "networkidle" });
+  await page.goto(`${base}/login`, { waitUntil: "domcontentloaded" });
   await page.getByLabel(/email/i).fill(account.email);
   await page.locator("#password").fill(account.password);
   await page.getByRole("button", { name: /sign in/i }).click();
@@ -47,16 +47,16 @@ try {
   const admin = await login(adminContext, accounts.admin);
   watch(admin, "admin");
 
-  await admin.goto(`${base}/admin`, { waitUntil: "networkidle" });
+  await admin.goto(`${base}/admin`, { waitUntil: "domcontentloaded" });
   await admin.waitForTimeout(1_500);
   await admin.screenshot({ path: "screenshots/e2e-admin-dashboard.png" });
   console.log("admin dashboard kpis:", (await admin.locator("article").allTextContents()).slice(0, 4).join(" | ").slice(0, 200));
 
-  await admin.goto(`${base}/admin/complaints`, { waitUntil: "networkidle" });
+  await admin.goto(`${base}/admin/complaints`, { waitUntil: "domcontentloaded" });
   await admin.screenshot({ path: "screenshots/e2e-admin-queue.png" });
   console.log("queue rows:", await admin.locator('a[href^="/admin/complaints/"]').count());
 
-  await admin.goto(`${base}/admin/complaints/${reportId}`, { waitUntil: "networkidle" });
+  await admin.goto(`${base}/admin/complaints/${reportId}`, { waitUntil: "domcontentloaded" });
   await admin.waitForTimeout(1_500);
   await admin.screenshot({ path: "screenshots/e2e-admin-detail.png" });
 
@@ -85,7 +85,7 @@ try {
   const citizenContext = await browser.newContext({ viewport: { width: 1366, height: 900 } });
   const citizen = await login(citizenContext, accounts.citizen);
   watch(citizen, "citizen");
-  await citizen.goto(`${base}/complaints/${reportId}`, { waitUntil: "networkidle" });
+  await citizen.goto(`${base}/complaints/${reportId}`, { waitUntil: "domcontentloaded" });
   await citizen.waitForTimeout(2_500);
   const slider = await citizen.getByText(/before and after/i).count();
   console.log("citizen sees before/after:", slider);

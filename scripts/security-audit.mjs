@@ -119,10 +119,17 @@ check(
   Boolean(anonReporterPhone.error) || (anonReporterPhone.data?.length ?? 0) === 0,
 );
 
-const citizenReporterPhone = await citizen.from("complaints").select("id, reporter_phone").limit(1);
+// RLS lets a citizen read their own reports, so the phone of their own reports is
+// allowed. What must never happen is another person's report showing up here.
+const citizenReporterPhone = await citizen
+  .from("complaints")
+  .select("id, user_id, reporter_phone")
+  .limit(50);
 check(
-  "citizen cannot read reporter phone numbers",
-  Boolean(citizenReporterPhone.error) || (citizenReporterPhone.data?.length ?? 0) === 0,
+  "citizen reads reporter phone numbers only on their own reports",
+  Boolean(citizenReporterPhone.error) ||
+    (citizenReporterPhone.data ?? []).every((row) => row.user_id === citizenId),
+  `rows=${citizenReporterPhone.data?.length ?? 0}`,
 );
 
 const anonModelState = await anon.from("ai_model_state").select("model").limit(1);
