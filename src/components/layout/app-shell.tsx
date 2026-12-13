@@ -27,7 +27,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
       <AppSidebar role={role} />
 
       {drawerOpen ? (
-        <div className="fixed inset-0 z-50 lg:hidden">
+        <div className="fixed inset-0 z-50 md:hidden">
           <button
             type="button"
             className="absolute inset-0 bg-[var(--sidebar)]/55"
@@ -45,7 +45,7 @@ export function AppShell({ user, children }: { user: ShellUser; children: React.
           user={{ fullName: user.fullName, email: user.email, initial: initialOf(user.fullName, user.email) }}
           onOpenMenu={() => setDrawerOpen(true)}
         />
-        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 pb-28 pt-5 sm:px-6 sm:pt-6 lg:px-8 lg:pb-10">
+        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 pb-28 pt-5 sm:px-6 sm:pt-6 md:pb-10 lg:px-8">
           <div className="page-enter">{children}</div>
         </main>
         <BottomNav role={role} onMore={() => setDrawerOpen(true)} />

@@ -124,6 +124,24 @@ export default async function ComplaintDetailPage({ params }: { params: Promise<
                   {STATUS_LABELS[report.status]}
                 </dd>
               </div>
+              {report.reporter_phone ? (
+                <div className="flex justify-between gap-4">
+                  <dt className="text-[var(--muted-on-white)]">Contact number</dt>
+                  <dd className="text-right">
+                    <a
+                      href={`tel:${report.reporter_phone}`}
+                      className="font-semibold text-[var(--primary)] underline underline-offset-4"
+                    >
+                      {report.reporter_phone}
+                    </a>
+                    <span className="mt-0.5 block text-xs text-[var(--muted-on-white)]">
+                      {report.is_owner
+                        ? "The number you typed. Not verified by OTP."
+                        : "Provided by the reporter. Not OTP-verified."}
+                    </span>
+                  </dd>
+                </div>
+              ) : null}
             </dl>
           </section>
 

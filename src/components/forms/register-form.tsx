@@ -8,6 +8,7 @@ import { registerSchema, type RegisterInput } from "@/validators/auth";
 import { getSupabaseBrowserClient, siteOrigin } from "@/lib/supabase-browser";
 import { Button } from "@/components/ui/button";
 import { Input, Label, FieldError } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 
 export function RegisterForm() {
   const router = useRouter();
@@ -81,15 +82,14 @@ export function RegisterForm() {
 
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="password">Password</Label>
-        <Input id="password" type="password" autoComplete="new-password" {...register("password")} />
+        <PasswordInput id="password" autoComplete="new-password" {...register("password")} />
         <FieldError>{errors.password?.message}</FieldError>
       </div>
 
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="confirm_password">Confirm password</Label>
-        <Input
+        <PasswordInput
           id="confirm_password"
-          type="password"
           autoComplete="new-password"
           {...register("confirm_password")}
         />

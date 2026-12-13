@@ -153,7 +153,7 @@ export function TopBar({
         <button
           type="button"
           onClick={onOpenMenu}
-          className="grid h-12 w-12 shrink-0 place-items-center rounded-full border border-[var(--border-strong)] bg-white text-[var(--sidebar)] hover:bg-[var(--soft-fill)] lg:hidden"
+          className="grid h-12 w-12 shrink-0 place-items-center rounded-full border border-[var(--border-strong)] bg-white text-[var(--sidebar)] hover:bg-[var(--soft-fill)] md:hidden"
           aria-label="Open menu"
         >
           <Menu className="h-5 w-5" aria-hidden />

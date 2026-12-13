@@ -40,13 +40,14 @@ const row: BuildDetailInput["row"] = {
   supporters_count: 1,
   created_at: "2026-12-01T10:00:00.000Z",
   updated_at: "2026-12-02T10:00:00.000Z",
+  reporter_phone: "+919876543210",
 };
 
 const owner = { id: "owner-1", role: "citizen" as const };
 const stranger = { id: "citizen-2", role: "citizen" as const };
 const admin = { id: "admin-1", role: "admin" as const };
 
-function detailFor(viewer: typeof owner) {
+function detailFor(viewer: { id: string; role: "citizen" | "admin" }) {
   return buildReportDetail({
     row,
     viewer,
@@ -96,6 +97,17 @@ describe("report detail whitelist", () => {
 
   it("still never includes the raw user id, even for the owner", () => {
     expect(JSON.stringify(detailFor(owner))).not.toContain("user_id");
+  });
+
+  it("never shows the reporter phone to another citizen", () => {
+    const detail = detailFor(stranger);
+    expect(detail.reporter_phone).toBeUndefined();
+    expect(JSON.stringify(detail)).not.toContain("9876543210");
+  });
+
+  it("shows the reporter phone to the owner and to an admin", () => {
+    expect(detailFor(owner).reporter_phone).toBe("+919876543210");
+    expect(detailFor(admin).reporter_phone).toBe("+919876543210");
   });
 
   it("shows a confirmed after photo to everyone", () => {

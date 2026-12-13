@@ -167,6 +167,7 @@ export async function createResolutionCheck(params: {
       status: "ok",
       latencyMs: generated.latencyMs,
       model: generated.model,
+      provider: generated.provider,
     });
   } catch (error) {
     const message = sanitiseErrorMessage(error, "AI check failed");
@@ -178,6 +179,7 @@ export async function createResolutionCheck(params: {
       kind: "resolution_check",
       complaintId: params.complaintId,
       status: "failed",
+      errorCode: error instanceof AppError ? error.code : "UNKNOWN",
     });
   }
 

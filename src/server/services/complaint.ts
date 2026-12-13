@@ -64,6 +64,8 @@ export interface CreateComplaintInput {
   longitude: number;
   addressText?: string;
   imagePath: string;
+  /** Snapshot of the reporter's typed number. Never verified by OTP. */
+  reporterPhone?: string | null;
 }
 
 /** Inserts the complaint and its first history row through an atomic SQL function. */
@@ -89,6 +91,7 @@ export async function createComplaint(userId: string, input: CreateComplaintInpu
     p_address_text: input.addressText ?? null,
     p_priority_score: priority.total,
     p_priority_breakdown: priority,
+    p_reporter_phone: input.reporterPhone ?? null,
   });
 
   if (error) {
@@ -127,10 +130,12 @@ export async function getComplaintForViewer(
   viewer: SessionUserLike,
 ): Promise<Complaint> {
   const admin = getSupabaseAdmin();
-  const columns = (await hasSchemaV2()) ? COMPLAINT_COLUMNS : BASE_COLUMNS;
+  const baseColumns = (await hasSchemaV2()) ? COMPLAINT_COLUMNS : BASE_COLUMNS;
+  // Only the owner and admins reach this function, so the snapshot number is
+  // allowed here and nowhere else.
   const primary = await admin
     .from("complaints")
-    .select(columns)
+    .select(`${baseColumns}, reporter_phone`)
     .eq("id", complaintId)
     .maybeSingle();
 
@@ -170,16 +175,19 @@ export async function listComplaints(params: {
   filters: ComplaintFilters;
   pagination: Pagination;
   userId?: string;
+  /** Admin lists show only "phone provided: yes/no", never the number. */
+  includePhoneFlag?: boolean;
 }): Promise<Paged<Complaint>> {
   const admin = getSupabaseAdmin();
-  const { filters, pagination, userId } = params;
+  const { filters, pagination, userId, includePhoneFlag } = params;
   const from = (pagination.page - 1) * pagination.pageSize;
   const to = from + pagination.pageSize - 1;
 
   const v2 = await hasSchemaV2();
-  let query = admin
-    .from("complaints")
-    .select(v2 ? COMPLAINT_COLUMNS : BASE_COLUMNS, { count: "exact" });
+  const columns = `${v2 ? COMPLAINT_COLUMNS : BASE_COLUMNS}${
+    includePhoneFlag ? ", reporter_phone" : ""
+  }`;
+  let query = admin.from("complaints").select(columns, { count: "exact" });
   if (userId) query = query.eq("user_id", userId);
   if (filters.status) query = query.eq("status", filters.status);
   if (filters.category) query = query.eq("category", filters.category);
@@ -225,13 +233,17 @@ export async function listComplaints(params: {
     throw new AppError("INTERNAL_ERROR", "Could not load reports");
   }
 
-  const rows = (data ?? []) as unknown as Complaint[];
+  const rows = (data ?? []) as unknown as Array<Complaint & { reporter_phone?: string | null }>;
   const urls = await createSignedImageUrls(rows.map((row) => row.image_path));
-  const items = rows.map((row) => ({
-    ...row,
-    supporters_count: Number(row.supporters_count ?? 0),
-    image_url: urls.get(row.image_path) ?? null,
-  }));
+  const items = rows.map((row) => {
+    const { reporter_phone: phone, ...rest } = row;
+    return {
+      ...rest,
+      supporters_count: Number(row.supporters_count ?? 0),
+      image_url: urls.get(row.image_path) ?? null,
+      ...(includePhoneFlag ? { reporter_phone_provided: Boolean(phone) } : {}),
+    };
+  });
 
   const total = count ?? items.length;
   return {

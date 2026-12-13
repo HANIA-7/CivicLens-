@@ -53,6 +53,11 @@ export interface ReportDetailForViewer {
   /** Only the owner and admins get the score breakdown and edit controls. */
   priority_reasons: Array<{ label: string; points: number }> | null;
   can_edit: boolean;
+  /**
+   * The number the reporter typed. The key is absent for everybody except the
+   * owner and admins. It is never OTP-verified.
+   */
+  reporter_phone?: string | null;
 }
 
 /** Keys that must never appear in a DTO sent to another citizen. */
@@ -70,6 +75,7 @@ export const PRIVATE_REPORT_KEYS = [
   "changed_by",
   "remarks",
   "error_message",
+  "reporter_phone",
 ] as const;
 
 interface ComplaintRow {
@@ -90,6 +96,7 @@ interface ComplaintRow {
   supporters_count: number;
   created_at: string;
   updated_at: string;
+  reporter_phone: string | null;
 }
 
 interface HistoryRow {
@@ -172,11 +179,12 @@ export function buildReportDetail(input: BuildDetailInput): ReportDetailForViewe
         }))
       : null,
     can_edit: isOwner && row.status === "submitted",
+    ...(canSeePrivate ? { reporter_phone: row.reporter_phone ?? null } : {}),
   };
 }
 
 const DETAIL_COLUMNS =
-  "id, user_id, title, description, category, image_path, latitude, longitude, address_text, severity, severity_source, priority_score, priority_breakdown, status, supporters_count, created_at, updated_at";
+  "id, user_id, title, description, category, image_path, latitude, longitude, address_text, severity, severity_source, priority_score, priority_breakdown, status, supporters_count, created_at, updated_at, reporter_phone";
 
 /**
  * Every signed-in person can read a non-rejected report. Rejected reports stay

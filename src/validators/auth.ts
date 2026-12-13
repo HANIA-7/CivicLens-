@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { categorySchema, severitySchema } from "./common";
+import { phoneSchema } from "./phone";
 
 export const registerSchema = z
   .object({
@@ -25,13 +26,30 @@ export const loginSchema = z.object({
   password: z.string().min(1, "Password is required"),
 });
 
+const fullNameSchema = z
+  .string()
+  .trim()
+  .min(2, "Name must be at least 2 characters")
+  .max(80, "Name must be at most 80 characters");
+
+/** The profile page: a name is required, the phone number is optional. */
 export const profileUpdateSchema = z.object({
-  full_name: z
-    .string()
-    .trim()
-    .min(2, "Name must be at least 2 characters")
-    .max(80, "Name must be at most 80 characters"),
+  full_name: fullNameSchema,
+  // An empty field means "leave the number as it is".
+  phone: phoneSchema.or(z.literal("")).optional(),
 });
+
+/** Any single profile field the server accepts on its own (the report wizard). */
+export const profilePatchSchema = z
+  .object({
+    full_name: fullNameSchema.optional(),
+    phone: phoneSchema.optional(),
+  })
+  .refine((value) => value.full_name !== undefined || value.phone !== undefined, {
+    message: "Nothing to update",
+  });
+
+export const phoneUpdateSchema = z.object({ phone: phoneSchema });
 
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;

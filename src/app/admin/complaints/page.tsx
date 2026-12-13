@@ -34,7 +34,7 @@ export default async function AdminComplaintsPage({
 
   let result = null;
   try {
-    result = await listComplaints({ filters, pagination });
+    result = await listComplaints({ filters, pagination, includePhoneFlag: true });
   } catch {
     result = null;
   }
@@ -211,6 +211,15 @@ export default async function AdminComplaintsPage({
                       />
                       <span className="text-sm text-[var(--muted-text)]">
                         {formatRelative(item.created_at)}
+                      </span>
+                      <span
+                        className={
+                          item.reporter_phone_provided
+                            ? "rounded-full bg-[var(--success-tint)] px-2.5 py-1 text-xs font-semibold text-[var(--success-text)]"
+                            : "rounded-full bg-[var(--warning-tint)] px-2.5 py-1 text-xs font-semibold text-[var(--warning-text)]"
+                        }
+                      >
+                        {item.reporter_phone_provided ? "Phone provided" : "No phone"}
                       </span>
                     </div>
                     {reasons.length > 0 ? (

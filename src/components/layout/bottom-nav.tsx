@@ -17,7 +17,7 @@ export function BottomNav({ role, onMore }: { role: NavRole; onMore: () => void 
   return (
     <nav
       aria-label="Bottom navigation"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border-strong)] bg-white pb-[env(safe-area-inset-bottom)] lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border-strong)] bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       <div className="mx-auto flex max-w-md items-stretch px-2 py-1">
         {left.map((item) => (

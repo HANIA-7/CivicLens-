@@ -1,7 +1,7 @@
 import { REPORT_RATE_LIMIT_PER_HOUR } from "@/lib/constants";
 import { requireUser } from "@/server/guards";
 import { getSupabaseAdmin } from "@/server/supabase-admin";
-import { badRequest, rateLimited } from "@/server/errors";
+import { badRequest, phoneRequired, rateLimited } from "@/server/errors";
 import { created, handleRouteError, paginated } from "@/server/responses";
 import { complaintInputSchema } from "@/validators/complaint";
 import { complaintFilterSchema, paginationSchema } from "@/validators/common";
@@ -31,6 +31,20 @@ export async function POST(request: Request) {
   try {
     const user = await requireUser();
     const admin = getSupabaseAdmin();
+
+    // A report needs a contact number on the profile. The number is a snapshot:
+    // later edits to the profile never change an existing report.
+    const { data: profileRow } = await admin
+      .from("profiles")
+      .select("phone")
+      .eq("id", user.id)
+      .maybeSingle();
+    const reporterPhone = (profileRow as { phone: string | null } | null)?.phone ?? null;
+    if (!reporterPhone) {
+      throw phoneRequired(
+        "Add your mobile number before you send a report. It goes on your profile and is shared only with admins.",
+      );
+    }
 
     // Create rate limit, measured from the database.
     const oneHourAgo = new Date(Date.now() - 3_600_000).toISOString();
@@ -91,6 +105,7 @@ export async function POST(request: Request) {
       longitude: parsed.longitude,
       addressText: parsed.address_text,
       imagePath: uploadedPath,
+      reporterPhone,
     });
 
     if (complaint.id !== complaintId) {

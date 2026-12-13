@@ -242,6 +242,38 @@
   .no-scrollbar {
     scrollbar-width: none;
   }
+
+  /* Tablet and laptop sidebar: the night city picture, bottom aligned. */
+  .sidebar-image {
+    background-color: var(--sidebar);
+    background-image: url("/civiclens-sidebar-background.png");
+    background-size: cover;
+    background-position: bottom center;
+    background-repeat: no-repeat;
+  }
+
+  /* Long menus scroll inside the sidebar without touching the tagline. */
+  .slim-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.35) transparent;
+  }
+
+  .slim-scrollbar::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .slim-scrollbar::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .slim-scrollbar::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.3);
+    border-radius: 999px;
+  }
+
+  .slim-scrollbar::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.5);
+  }
 }
 
 @keyframes shimmer {

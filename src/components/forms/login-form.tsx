@@ -8,6 +8,7 @@ import { loginSchema, type LoginInput } from "@/validators/auth";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { Button } from "@/components/ui/button";
 import { Input, Label, FieldError } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 
 export function LoginForm({ redirectTo }: { redirectTo: string }) {
   const router = useRouter();
@@ -54,7 +55,7 @@ export function LoginForm({ redirectTo }: { redirectTo: string }) {
 
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="password">Password</Label>
-        <Input id="password" type="password" autoComplete="current-password" {...register("password")} />
+        <PasswordInput id="password" autoComplete="current-password" {...register("password")} />
         <FieldError>{errors.password?.message}</FieldError>
       </div>
 

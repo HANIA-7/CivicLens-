@@ -1,5 +1,6 @@
 import { requireAdmin } from "@/server/guards";
 import { getAnalytics } from "@/server/services/analytics";
+import { getAiStatus } from "@/server/services/ai-status";
 import { CategoryChart, StatusChart, TrendChart } from "@/components/charts/lazy-charts";
 import { PageHeader, StatCard, Notice } from "@/components/layout/page-parts";
 import { CATEGORY_LABELS, SEVERITY_LABELS } from "@/lib/constants";
@@ -10,7 +11,10 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminAnalyticsPage() {
   await requireAdmin();
-  const analytics = await getAnalytics().catch(() => null);
+  const [analytics, aiStatus] = await Promise.all([
+    getAnalytics().catch(() => null),
+    getAiStatus(24).catch(() => null),
+  ]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -55,6 +59,62 @@ export default async function AdminAnalyticsPage() {
           <TrendChart data={analytics?.trend ?? []} />
         </section>
       </div>
+
+      <section className="rounded-[20px] border border-[var(--border-strong)] bg-white p-5">
+        <h2 className="font-heading text-lg font-bold">AI status (last 24 hours)</h2>
+        <p className="mt-1 text-sm text-[var(--muted-text)]">
+          Real calls from the AI usage log. A model that hits its quota is skipped until its block
+          ends, then it is tried first again.
+        </p>
+
+        {!aiStatus ? (
+          <p className="mt-3 text-base text-[var(--muted-text)]">
+            The AI usage log could not be read. Refresh the page to try again.
+          </p>
+        ) : aiStatus.models.length === 0 ? (
+          <p className="mt-3 text-base text-[var(--muted-text)]">
+            No AI call in the last 24 hours.
+          </p>
+        ) : (
+          <table className="mt-3 w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-[var(--border-strong)] text-xs uppercase tracking-wide text-[var(--muted-text)]">
+                <th className="py-2 pr-3 font-semibold">Model</th>
+                <th className="py-2 pr-3 font-semibold">Calls</th>
+                <th className="py-2 pr-3 font-semibold">Success</th>
+                <th className="py-2 font-semibold">Failed</th>
+              </tr>
+            </thead>
+            <tbody>
+              {aiStatus.models.map((row) => (
+                <tr key={row.model} className="border-b border-[var(--border-soft)]">
+                  <td className="py-2 pr-3 font-semibold text-[var(--navy)]">{row.model}</td>
+                  <td className="py-2 pr-3">{row.calls}</td>
+                  <td className="py-2 pr-3">{row.successes}</td>
+                  <td className="py-2">{row.failures}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+
+        {aiStatus && aiStatus.blocked.length > 0 ? (
+          <div className="mt-4 rounded-2xl bg-[var(--warning-tint)] p-3">
+            <p className="text-sm font-semibold text-[var(--warning-text)]">Currently blocked</p>
+            <ul className="mt-1 flex flex-col gap-1 text-sm text-[var(--warning-text)]">
+              {aiStatus.blocked.map((row) => (
+                <li key={row.model}>
+                  {row.model} until {new Date(row.blockedUntil).toLocaleString("en-IN")}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : aiStatus ? (
+          <p className="mt-3 rounded-2xl bg-[var(--success-tint)] px-3 py-2 text-sm font-semibold text-[var(--success-text)]">
+            No blocked model right now: the first choice is in use.
+          </p>
+        ) : null}
+      </section>
 
       <section className="rounded-[20px] border border-[var(--border-strong)] bg-white p-5">
         <h2 className="font-heading text-lg font-bold">Category and severity</h2>

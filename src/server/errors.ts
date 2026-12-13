@@ -5,6 +5,7 @@ export type ErrorCode =
   | "NOT_FOUND"
   | "CONFLICT"
   | "RATE_LIMITED"
+  | "PHONE_REQUIRED"
   | "PAYLOAD_TOO_LARGE"
   | "UNSUPPORTED_MEDIA_TYPE"
   | "INTERNAL_ERROR"
@@ -17,6 +18,7 @@ const STATUS_BY_CODE: Record<ErrorCode, number> = {
   NOT_FOUND: 404,
   CONFLICT: 409,
   RATE_LIMITED: 429,
+  PHONE_REQUIRED: 422,
   PAYLOAD_TOO_LARGE: 413,
   UNSUPPORTED_MEDIA_TYPE: 415,
   INTERNAL_ERROR: 500,
@@ -48,5 +50,7 @@ export const conflict = (message: string, details?: unknown) =>
   new AppError("CONFLICT", message, details);
 export const rateLimited = (message: string, details?: unknown) =>
   new AppError("RATE_LIMITED", message, details);
+export const phoneRequired = (message: string, details?: unknown) =>
+  new AppError("PHONE_REQUIRED", message, details);
 export const serviceUnavailable = (message: string, details?: unknown) =>
   new AppError("SERVICE_UNAVAILABLE", message, details);

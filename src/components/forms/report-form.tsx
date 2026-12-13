@@ -9,6 +9,7 @@ import {
   Crosshair,
   Loader2,
   MapPin,
+  Phone,
   Sparkles,
   TriangleAlert,
 } from "lucide-react";
@@ -21,6 +22,7 @@ import {
 } from "@/lib/constants";
 import { api, ApiClientError } from "@/services/api-client";
 import { complaintInputSchema } from "@/validators/complaint";
+import { phoneNationalSchema } from "@/validators/phone";
 import type { Complaint } from "@/types";
 import { formatDate, formatRelative, cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -96,10 +98,17 @@ const STEPS: Array<{ step: Step; label: string }> = [
   { step: 3, label: "Place" },
 ];
 
-export function ReportForm() {
+export function ReportForm({ hasPhone = false }: { hasPhone?: boolean }) {
   const router = useRouter();
 
   const [step, setStep] = useState<Step>(1);
+
+  // The report needs a contact number on the profile. It is a number the user
+  // typed; CivicLens does not verify it by OTP.
+  const [phoneKnown, setPhoneKnown] = useState(hasPhone);
+  const [phoneDigits, setPhoneDigits] = useState("");
+  const [phoneError, setPhoneError] = useState<string | null>(null);
+  const [savingPhone, setSavingPhone] = useState(false);
   const [photo, setPhoto] = useState<PhotoSelection | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -323,7 +332,32 @@ export function ReportForm() {
     return null;
   }
 
-  function goNext() {
+  /** Saves the typed number to the profile. Nothing is marked verified. */
+  async function savePhone(): Promise<boolean> {
+    setPhoneError(null);
+    const parsed = phoneNationalSchema.safeParse(phoneDigits);
+    if (!parsed.success) {
+      setPhoneError(parsed.error.issues[0]?.message ?? "Enter a valid mobile number.");
+      return false;
+    }
+    setSavingPhone(true);
+    try {
+      await api.patch("/api/profile", { phone: parsed.data });
+      setPhoneKnown(true);
+      return true;
+    } catch (caught) {
+      setPhoneError(
+        caught instanceof ApiClientError
+          ? caught.message
+          : "Could not save your number. Please try again.",
+      );
+      return false;
+    } finally {
+      setSavingPhone(false);
+    }
+  }
+
+  async function goNext() {
     setError(null);
     if (step === 1) {
       if (!photo) {
@@ -344,6 +378,13 @@ export function ReportForm() {
         setError("Please check the title and description.");
         return;
       }
+      if (!phoneKnown) {
+        const saved = await savePhone();
+        if (!saved) {
+          setError("Please check your mobile number.");
+          return;
+        }
+      }
       setFieldErrors({});
       setStep(3);
     }
@@ -362,6 +403,11 @@ export function ReportForm() {
     if (!photo) {
       setError("A photo is required.");
       setStep(1);
+      return;
+    }
+    if (!phoneKnown) {
+      setError("Add your mobile number before you send the report.");
+      setStep(2);
       return;
     }
     if (submitting) return;
@@ -388,11 +434,17 @@ export function ReportForm() {
       }
       setSuccess(complaint);
     } catch (caught) {
-      setError(
-        caught instanceof ApiClientError
-          ? caught.message
-          : "The report could not be saved. Your details are still here — please retry.",
-      );
+      if (caught instanceof ApiClientError && caught.code === "PHONE_REQUIRED") {
+        setPhoneKnown(false);
+        setStep(2);
+        setError(caught.message);
+      } else {
+        setError(
+          caught instanceof ApiClientError
+            ? caught.message
+            : "The report could not be saved. Your details are still here — please retry.",
+        );
+      }
     } finally {
       setSubmitting(false);
     }
@@ -524,7 +576,7 @@ export function ReportForm() {
           ) : null}
 
           <div className="flex justify-end">
-            <Button type="button" variant="action" onClick={goNext} disabled={!photo}>
+            <Button type="button" variant="action" onClick={() => void goNext()} disabled={!photo}>
               Next: details
               <ArrowRight aria-hidden />
             </Button>
@@ -615,13 +667,61 @@ export function ReportForm() {
             </div>
           </fieldset>
 
+          {!phoneKnown ? (
+            <div className="flex flex-col gap-1.5 rounded-2xl border border-[var(--border-strong)] bg-[var(--page)] p-4">
+              <Label htmlFor="phone">
+                <span className="inline-flex items-center gap-2">
+                  <Phone className="h-4 w-4" aria-hidden />
+                  Mobile number *
+                </span>
+              </Label>
+              <div className="flex items-stretch gap-2">
+                <span
+                  aria-hidden
+                  className="grid shrink-0 place-items-center rounded-2xl border-2 border-[var(--border-strong)] bg-[var(--soft-fill)] px-4 font-semibold text-[var(--sidebar)]"
+                >
+                  +91
+                </span>
+                <Input
+                  id="phone"
+                  inputMode="numeric"
+                  autoComplete="tel-national"
+                  maxLength={10}
+                  value={phoneDigits}
+                  onChange={(event) => {
+                    setPhoneError(null);
+                    setPhoneDigits(event.target.value.replace(/[^0-9]/g, "").slice(0, 10));
+                  }}
+                  placeholder="98765 43210"
+                  aria-invalid={Boolean(phoneError)}
+                  aria-describedby="phone-help"
+                />
+              </div>
+              <p id="phone-help" className="text-xs text-[var(--muted-on-white)]">
+                Shared only with CivicLens administrators. Not verified by OTP.
+              </p>
+              <FieldError>{phoneError}</FieldError>
+            </div>
+          ) : (
+            <p className="flex items-center gap-2 rounded-2xl bg-[var(--soft-fill)] px-4 py-3 text-sm text-[var(--muted-on-tint)]">
+              <Phone className="h-4 w-4 shrink-0" aria-hidden />
+              The mobile number on your profile goes with this report, for admins only.
+            </p>
+          )}
+
           <div className="flex flex-wrap justify-between gap-2">
             <Button type="button" variant="outline" onClick={() => setStep(1)}>
               <ArrowLeft aria-hidden />
               Back
             </Button>
-            <Button type="button" variant="action" onClick={goNext}>
-              Next: place
+            <Button
+              type="button"
+              variant="action"
+              onClick={() => void goNext()}
+              disabled={savingPhone}
+            >
+              {savingPhone ? <Loader2 className="animate-spin" aria-hidden /> : null}
+              {savingPhone ? "Saving number…" : "Next: place"}
               <ArrowRight aria-hidden />
             </Button>
           </div>

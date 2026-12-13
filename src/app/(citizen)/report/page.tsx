@@ -1,8 +1,20 @@
+import { requireUser } from "@/server/guards";
+import { getSupabaseAdmin } from "@/server/supabase-admin";
 import { ReportForm } from "@/components/forms/report-form";
 
 export const metadata = { title: "Report a problem" };
+export const dynamic = "force-dynamic";
 
-export default function ReportPage() {
+export default async function ReportPage() {
+  const user = await requireUser();
+  const admin = getSupabaseAdmin();
+  const { data } = await admin
+    .from("profiles")
+    .select("phone")
+    .eq("id", user.id)
+    .maybeSingle();
+  const phone = (data as { phone: string | null } | null)?.phone ?? null;
+
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
       <div>
@@ -16,7 +28,7 @@ export default function ReportPage() {
           Take a photo, check the details, show the place. You can edit everything before you send.
         </p>
       </div>
-      <ReportForm />
+      <ReportForm hasPhone={Boolean(phone)} />
     </div>
   );
 }

@@ -46,6 +46,10 @@ export interface Complaint {
   updated_at: string;
   image_url?: string | null;
   reporter_name?: string | null;
+  /** Owner and admins only. Typed by the reporter; never OTP-verified. */
+  reporter_phone?: string | null;
+  /** Admin lists only: whether a number exists, never the number itself. */
+  reporter_phone_provided?: boolean;
 }
 
 /** Public field subset used by map endpoints. */

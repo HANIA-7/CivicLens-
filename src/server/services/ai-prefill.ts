@@ -97,11 +97,17 @@ export async function prefillFromPhoto(params: {
       status: "ok",
       latencyMs: generated.latencyMs,
       model: generated.model,
+      provider: generated.provider,
     });
 
     return { ...result.data, looksUnrelated: !result.data.is_civic_issue };
   } catch (error) {
-    await logAiRequest({ userId: params.userId, kind: "prefill", status: "failed" });
+    await logAiRequest({
+      userId: params.userId,
+      kind: "prefill",
+      status: "failed",
+      errorCode: error instanceof AppError ? error.code : "UNKNOWN",
+    });
     if (error instanceof AppError && error.code === "RATE_LIMITED") throw error;
     logger.warn("Prefill failed", { message: sanitiseErrorMessage(error) });
     throw serviceUnavailable("AI could not read this photo. Please type the details.");

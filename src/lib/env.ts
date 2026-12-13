@@ -22,6 +22,10 @@ export const env = {
   get geminiModel() {
     return read("GEMINI_MODEL");
   },
+  /** Optional comma-separated override of the built-in model chain. */
+  get aiModelChain() {
+    return read("AI_MODEL_CHAIN");
+  },
   get maptilerKey() {
     return read("NEXT_PUBLIC_MAPTILER_API_KEY");
   },
@@ -45,6 +49,7 @@ export function envPresence() {
   for (const name of REQUIRED_ENV_NAMES) presence[name] = read(name) !== undefined;
   presence.NEXT_PUBLIC_SITE_URL = read("NEXT_PUBLIC_SITE_URL") !== undefined;
   presence.DATABASE_URL = read("DATABASE_URL") !== undefined;
+  presence.AI_MODEL_CHAIN = read("AI_MODEL_CHAIN") !== undefined;
   return presence;
 }
 

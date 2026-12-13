@@ -116,6 +116,26 @@ export default async function AdminComplaintDetailPage({
                 <dt className="text-[var(--muted-text)]">Supporters</dt>
                 <dd className="font-semibold text-[var(--navy)]">{complaint.supporters_count}</dd>
               </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-[var(--muted-text)]">Reporter phone</dt>
+                <dd className="text-right">
+                  {complaint.reporter_phone ? (
+                    <>
+                      <a
+                        href={`tel:${complaint.reporter_phone}`}
+                        className="font-semibold text-[var(--primary)] underline underline-offset-4"
+                      >
+                        {complaint.reporter_phone}
+                      </a>
+                      <span className="mt-0.5 block text-xs text-[var(--muted-text)]">
+                        Provided by the reporter. Not OTP-verified.
+                      </span>
+                    </>
+                  ) : (
+                    <span className="font-semibold text-[var(--navy)]">Not provided</span>
+                  )}
+                </dd>
+              </div>
             </dl>
           </section>
 

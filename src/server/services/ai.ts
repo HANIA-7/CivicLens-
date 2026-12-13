@@ -125,6 +125,8 @@ export async function logAiRequest(params: {
   status: "ok" | "failed" | "rate_limited";
   latencyMs?: number;
   model?: string | null;
+  provider?: string | null;
+  errorCode?: string | null;
 }) {
   try {
     const admin = getSupabaseAdmin();
@@ -135,6 +137,8 @@ export async function logAiRequest(params: {
       status: params.status,
       latency_ms: params.latencyMs ?? null,
       model: params.model ?? null,
+      provider: params.provider ?? "google",
+      error_code: params.errorCode ?? null,
     });
   } catch (error) {
     logger.warn("Could not log the AI request", { message: sanitiseErrorMessage(error) });
@@ -246,6 +250,7 @@ export async function analyzeComplaint(params: {
       status: "ok",
       latencyMs: generated.latencyMs,
       model: generated.model,
+      provider: generated.provider,
     });
 
     return { analysis: completed as unknown as AiAnalysis, severityUpdated };
@@ -262,6 +267,7 @@ export async function analyzeComplaint(params: {
       complaintId,
       status: "failed",
       model: env.geminiModel ?? null,
+      errorCode: error instanceof AppError ? error.code : "UNKNOWN",
     });
 
     if (error instanceof AppError) throw error;
